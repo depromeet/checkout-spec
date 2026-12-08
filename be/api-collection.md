@@ -243,7 +243,7 @@
 
 - 위 표의 위에 있는 값이 먼저다
 - 동의를 철회해도 값은 그대로다. 누르면 화면이 안내 창을 띄운다 (PRD COMMON-03)
-- `IN_PROGRESS`가 끝나면 성공은 `processStatus`가 `DONE`, 실패는 `FAILED` 그대로이고 `failReason`이 바뀐다
+- `IN_PROGRESS`가 끝나면 성공은 `processStatus`가 `DONE`, 실패는 `FAILED` 그대로다. `failReason`은 새 시도 결과로 정하고, 전과 같을 수 있다 (일시적 오류가 다시 나면 `TEMPORARY`)
 - 다시 정리하는 중에 동의를 철회하면 `IN_PROGRESS`가 아니다. 다시 정리가 결과 없이 끝나고 이어 가지 않는다 (PRD COMMON-03)
 
 `reclassify`
@@ -525,6 +525,7 @@
 6. 다시 정리: [다시 정리하기]를 누르면 가져오기 스펙의 다시 정리 API를 부르고, 성공하면 S-3을 다시 부른다
    - 카테고리가 없으면 정리 전 화면으로 바뀐다
    - 카테고리가 있으면 `retry`가 `IN_PROGRESS`다. `IN_PROGRESS`가 아니게 될 때까지 5초마다 S-3을 다시 부른다
+   - 상세에 들어올 때 `retry`가 `IN_PROGRESS`여도 같이 5초마다 S-3을 다시 부른다
 7. 삭제: 확인 창 뒤 S-10. 성공하면 앞 화면으로 돌아간다
 
 동의를 철회한 동안 (PRD COMMON-03)
