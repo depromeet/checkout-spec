@@ -19,7 +19,7 @@
 | 404 | `ITEM_NOT_FOUND` | 없는 저장물, 다른 회원의 저장물, 지운 저장물 (PRD COMMON-05) |
 
 - I-2 · I-4 · I-5는 철회해도 부를 수 있다
-- 화면이 철회 상태를 아는 기준은 내 정보의 `aiTransferAgreed`다 ([인증 · 계정 A-5](api-auth.md#a-5-내-정보--있음))
+- 화면이 철회 상태를 아는 기준은 내 정보의 `aiTransferAgreed`다. 가입을 마친 회원(`termsAgreementRequired` 거짓)에서 이 값이 거짓이면 철회다 ([인증 · 계정 A-5](api-auth.md#a-5-내-정보--있음))
 - 다른 회원의 저장물도 403이 아니라 404다
 - 하루 한도를 넘으면 429다. 코드는 API마다 다르다 (I-1, I-3, [컬렉션 S-9](api-collection.md#s-9-재분류-요청))
 
