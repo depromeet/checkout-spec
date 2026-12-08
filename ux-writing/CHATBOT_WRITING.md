@@ -4,7 +4,7 @@
 
 - 서비스 공통 말투, 표기 기준, 브랜드 언어 및 용어집은 [UX_WRITING_GUIDE.md](./UX_WRITING_GUIDE.md)를 따른다.
     
-- 검색 범위, 대화 정책, 고정 문구 및 노출 조건은 [PRD.md](./PRD.md)의 CHAT 도메인을 따른다.
+- 검색 범위, 대화 정책, 고정 문구 및 노출 조건은 [PRD.md](../PRD.md)의 CHAT 도메인을 따른다.
     
 - 검증 결과의 판정 및 완료 조건은 [UX_WRITING_CHECKLIST.md](./UX_WRITING_CHECKLIST.md)를 따른다.
     

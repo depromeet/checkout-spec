@@ -4,7 +4,7 @@
 
 - `PRD.md`가 정본이다. 다른 파일로 나누지 않는다
 - 사람(디자인·개발)과 에이전트가 함께 본다. 에이전트는 이 문서를 기준으로 구현하고 테스트한다
-- 사용자에게 보이는 문구와 챗봇 답변은 `UX_WRITING_GUIDE.md` · `CHATBOT_WRITING.md`를 따르고 `UX_WRITING_CHECKLIST.md`로 검증한다. 정책 · 확정 문구는 PRD가 우선이다
+- 사용자에게 보이는 문구와 챗봇 답변은 `ux-writing/UX_WRITING_GUIDE.md` · `ux-writing/CHATBOT_WRITING.md`를 따르고 `ux-writing/UX_WRITING_CHECKLIST.md`로 검증한다. 정책 · 확정 문구는 PRD가 우선이다
 
 ## 쓰는 원칙
 

@@ -106,7 +106,7 @@
 
 - 문구는 PRD 4-4 화면 상태를 따른다
 - 답변 글(`DONE`의 `content`)은 서버가 만든다
-- 관련 저장물을 찾지 못하면 안내 글을 `content`로 내려준다. 문구는 PRD 4-4 화면 상태와 [UX 라이팅 가이드](../UX_WRITING_GUIDE.md)를 따른다. 이때 `references`는 빈 배열이다
+- 관련 저장물을 찾지 못하면 안내 글을 `content`로 내려준다. 문구는 PRD 4-4 화면 상태와 [UX 라이팅 가이드](../ux-writing/UX_WRITING_GUIDE.md)를 따른다. 이때 `references`는 빈 배열이다
 
 ### 정리 중 안내
 
