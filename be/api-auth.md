@@ -68,7 +68,7 @@
 ```json
 {
   "code": "카카오가 넘겨준 인가 코드",
-  "redirectUri": "https://19th-team1-client.vercel.app/auth/kakao/callback"
+  "redirectUri": "https://check-out.dev/auth/kakao/callback"
 }
 ```
 
@@ -113,10 +113,11 @@
 
 | 환경 | 허용 목록 |
 |---|---|
-| dev 서버 | `http://localhost:3000/auth/kakao/callback`, `https://19th-team1-client-git-dev-sik02s-projects.vercel.app/auth/kakao/callback` |
-| 운영 서버 | `https://19th-team1-client.vercel.app/auth/kakao/callback` |
+| dev 서버 | `http://localhost:3000/auth/kakao/callback`, `https://dev.check-out.dev/auth/kakao/callback` |
+| 운영 서버 | `https://check-out.dev/auth/kakao/callback` |
 
-- 세 주소는 카카오 콘솔에도 등록한다
+- 카카오 앱은 환경마다 따로 쓴다. dev 서버는 checkout-dev(1660446), 운영 서버는 CheckOut(1685364)이다. 각 앱의 REST API 키 '카카오 로그인 리다이렉트 URI'에 위 표의 그 환경 주소를 등록한다
+- 동의항목은 두 앱이 같다: 닉네임 필수, 프로필 사진 사용 안 함. 이메일은 운영 앱만 선택 동의다. checkout-dev는 비즈 앱이 아니라 이메일을 받을 수 없어 dev에서는 `email`이 늘 `null`이다
 
 ### A-2. 토큰 재발급 — 있음
 
@@ -362,7 +363,7 @@
 |---|---|---|---|---|
 | 1 | 철회한 회원을 웹이 알고 막는 방식. 제안: 철회 전용 403 코드는 두지 않는다. 철회와 필수 약관 동의 남음 모두 `AUTH_TERMS_AGREEMENT_REQUIRED` 하나다. 웹은 A-5의 `aiTransferAgreed`로 철회인지 구분한다. 서버 제안대로 구현됨 (#128) | 웹 (마이페이지 작업 때) | A-5, A-7, 채팅 C-2 · C-4 | 논의 |
 | 2 | 철회한 채 돌아오지 않는 회원의 정보를 언제까지 보관할지 (PRD COMMON-03, 논의) | 디자인 · 팀 (처리방침) | 테이블 변경 없음 | 논의 |
-| 3 | 카카오 이메일을 필수 동의로 받을지. 받으려면 카카오 앱이 비즈 앱이어야 한다 | 서버 | A-5. 필수로 받아도 이메일 없는 계정이 있어 `null`은 남는다 | 논의 |
+| 3 | 카카오 이메일을 필수 동의로 받을지. 결론: 선택 동의로 받는다. 운영 카카오 앱을 비즈 앱으로 전환해 설정했다. 동의하지 않은 회원은 `null`이다. 근거: PRD COMMON-01 (12/4) | 서버 | A-5 | 확정 (12/8) |
 | 4 | 이용약관 · 개인정보 처리방침 본문을 어디에 둘지 (웹 정적 페이지 제안) | 웹 | 서버 API 없음 | 논의 |
 | 5 | 탈퇴 사유 코드와 필수 여부. 결론: 필수다. 하나 이상 고르고, 사유는 "기타"를 더해 여섯 가지다. 근거: PRD COMMON-04 (공-12) | 나현 + 디자인 | A-8 | 확정 (12/4) |
 | 6 | 탈퇴한 회원의 저장물 · 대화를 어떻게 할지, 같은 카카오 계정으로 다시 로그인하면 어떻게 되는지 (PRD OQ-08). 결론: 30일 보관한 뒤 지운다. 다시 로그인하면 새 회원으로 가입되고, 예전 저장물과 대화는 보이지 않는다. 근거: PRD COMMON-04 (공-10) | 나현 | A-8 | 확정 (12/4) |
