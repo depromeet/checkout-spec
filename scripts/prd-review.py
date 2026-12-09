@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Codex PRD 내용 검사의 댓글을 만든다. .github/workflows/prd-review.yml 이 실행한다. 규칙과 이유는 .github/README.md 에 있다.
+"""Codex PRD 내용 검사의 댓글을 만든다. .github/workflows/prd-review.yml 이 실행한다. 규칙과 이유는 .github/checks.md 에 있다.
 
 사용:
   python3 scripts/prd-review.py pending              "분석 중" 댓글

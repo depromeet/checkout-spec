@@ -1,0 +1,22 @@
+# PR 검사
+
+`PRD.md` · `be/`를 바꾸는 PR에 두 검사가 돌고, 결과를 PR 댓글로 남긴다.
+
+| 검사 | 보는 것 | 언제 |
+| --- | --- | --- |
+| 형식 (`scripts/check-prd.py`) | AGENTS.md 형식 규칙: 3절 · 4절 ID와 상태, 준비 상태 개수, 보류는 5절에, OQ를 지우면 같은 변경에 "OQ-NN 닫음" | 푸시마다 |
+| 내용 (Codex, `.github/codex/prd-review.md`) | 바뀐 줄이 다른 도메인 · `be/`와 모순인지, 답이 나왔는데 열린 OQ, 빠진 결정 기록 | PR당 한 번 |
+
+- 내용 검사는 분명하면 **모순**, 아니면 **확인 필요**로 적는다. 머지를 막지 않는다
+- 다시 보려면 PR에 `/prd-review` 댓글을 쓴다. 이전 댓글의 지적은 빼고 새 지적만 적는다
+- 형식 검사는 PR 전에 돌려 볼 수 있다: `python3 scripts/check-prd.py --base origin/main`
+
+## 관리 (승환)
+
+- Codex 로그인은 environment `codex`(main 브랜치만)의 시크릿 `CODEX_AUTH_JSON`이다. 서버 레포 문서 검사와 같은 로그인이다
+- 매주 다시 로그인해 두 레포 시크릿을 같이 바꾼다. 6일이 지나면 `auth-age` 잡이 실패한다
+  ```bash
+  CODEX_HOME=~/.codex-ci codex login
+  jq -c . ~/.codex-ci/auth.json | gh secret set CODEX_AUTH_JSON -R depromeet/checkout-spec --env codex
+  jq -c . ~/.codex-ci/auth.json | gh secret set CODEX_AUTH_JSON -R depromeet/checkout-server
+  ```

@@ -64,7 +64,7 @@
 
 ## 검사
 
-- PR을 올리면 형식 검사와 Codex 내용 검사가 돌고 댓글로 결과를 남긴다. 무엇을 보는지는 [.github/README.md](.github/README.md)
+- PR을 올리면 형식 검사와 Codex 내용 검사가 돌고 댓글로 결과를 남긴다. 무엇을 보는지는 [.github/checks.md](.github/checks.md)
 - 형식 검사는 PR을 올리기 전에 `python3 scripts/check-prd.py --base origin/main`으로 돌려 본다
 
 ## 커밋 · PR
