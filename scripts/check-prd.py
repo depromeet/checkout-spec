@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PRD.md 와 be/*.md 가 AGENTS.md 의 형식 규칙을 지키는지 본다.
 
-.github/workflows/prd-check.yml 이 실행한다. 규칙과 이유는 .github/README.md 에 있다.
+.github/workflows/prd-check.yml 이 실행한다. 규칙과 이유는 .github/checks.md 에 있다.
 
 사용:
   python3 scripts/check-prd.py [--root 레포 폴더] [--base 비교할 커밋] [--markdown 결과 파일]

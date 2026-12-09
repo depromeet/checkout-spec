@@ -1,6 +1,6 @@
 name: PRD check
 
-# PRD.md · be/*.md 가 AGENTS.md 의 형식 규칙을 지키는지 scripts/check-prd.py 로 본다. 규칙과 이유: .github/README.md
+# PRD.md · be/*.md 가 AGENTS.md 의 형식 규칙을 지키는지 scripts/check-prd.py 로 본다. 규칙과 이유: .github/checks.md
 #   - PR 은 푸시마다 돈다. PR 에 댓글 하나를 두고 "검사 중" → 결과로 고친다. 걸린 줄에는 Files 탭에 표시가 뜬다.
 #   - main 푸시는 결과를 실행 요약에만 남긴다.
 #   - 시크릿을 쓰지 않는다.

@@ -1,6 +1,6 @@
 name: PRD review
 
-# PR 의 변경이 PRD.md · be/*.md 의 다른 곳과 어긋나는지 Codex 가 찾는다. 규칙과 이유: .github/README.md
+# PR 의 변경이 PRD.md · be/*.md 의 다른 곳과 어긋나는지 Codex 가 찾는다. 규칙과 이유: .github/checks.md
 #   - 자동 검사: PR 당 한 번. PR 이 열리거나 draft 에서 ready 로 바뀔 때 돈다. draft, skip-ai-review 라벨, 이미 검사 댓글이 있으면 건너뛴다.
 #   - 다시 검사: 쓰기 권한이 있는 사람이 PR 에 `/prd-review` 댓글을 쓰면 돈다. 이 PR 의 이전 검사 댓글에서 지적한 것은 빼고 새 지적만 찾는다.
 #   - 검사를 시작하면 바로 "분석 중" 댓글을 달고, 끝나면 그 댓글을 결과로 고친다. 검사 한 번에 댓글 하나이고, 이전 검사 댓글은 고치지 않는다.
@@ -256,6 +256,6 @@ jobs:
           fi
           echo "Codex 로그인 경과: ${days}일" >> "$GITHUB_STEP_SUMMARY"
           if ((days >= 6)); then
-            echo "::error::Codex 로그인이 ${days}일 지났다. 다시 로그인해 environment codex 의 시크릿 CODEX_AUTH_JSON 을 갱신한다 (.github/README.md)"
+            echo "::error::Codex 로그인이 ${days}일 지났다. 다시 로그인해 environment codex 의 시크릿 CODEX_AUTH_JSON 을 갱신한다 (.github/checks.md)"
             exit 1
           fi
