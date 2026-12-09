@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "findings"],
+  "properties": {
+    "status": { "type": "string", "enum": ["pass", "fail"] },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "severity", "changed", "other", "reason", "fix"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["contradiction", "oq-answered", "oq-conflict", "decision-log", "be-mismatch", "be-new-decision"] },
+          "severity": { "type": "string", "enum": ["error", "question"] },
+          "changed": { "$ref": "#/$defs/quote" },
+          "other": { "$ref": "#/$defs/quote" },
+          "reason": { "type": "string" },
+          "fix": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "quote": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "line", "quote"],
+      "properties": {
+        "file": { "type": "string" },
+        "line": { "type": "integer" },
+        "quote": { "type": "string" }
+      }
+    }
+  }
+}

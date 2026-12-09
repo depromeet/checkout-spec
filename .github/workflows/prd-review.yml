@@ -1,0 +1,261 @@
+name: PRD review
+
+# PR 의 변경이 PRD.md · be/*.md 의 다른 곳과 어긋나는지 Codex 가 찾는다. 규칙과 이유: .github/README.md
+#   - 자동 검사: PR 당 한 번. PR 이 열리거나 draft 에서 ready 로 바뀔 때 돈다. draft, skip-ai-review 라벨, 이미 검사 댓글이 있으면 건너뛴다.
+#   - 다시 검사: 쓰기 권한이 있는 사람이 PR 에 `/prd-review` 댓글을 쓰면 돈다. 이 PR 의 이전 검사 댓글에서 지적한 것은 빼고 새 지적만 찾는다.
+#   - 검사를 시작하면 바로 "분석 중" 댓글을 달고, 끝나면 그 댓글을 결과로 고친다. 검사 한 번에 댓글 하나이고, 이전 검사 댓글은 고치지 않는다.
+#   - 머지를 막지 않는다.
+#   - 인증은 Codex 구독 로그인 파일을 environment `codex` 의 시크릿 CODEX_AUTH_JSON 에 둔다. environment 는 main 브랜치에서 도는 실행만 쓸 수 있다.
+#     그래서 pull_request_target 으로 띄운다. 이 파일과 scripts/ 는 main 의 것이 돌고, PR 의 내용은 읽을 문서로만 받는다(실행하지 않는다).
+#     issue_comment 도 main 의 이 파일로 돈다. 브랜치에서 고친 내용은 머지한 뒤에 적용된다.
+#   - 매일 한 번 시크릿 로그인이 6일 지났는지 본다.
+on:
+  pull_request_target:
+    types: [opened, ready_for_review]
+    branches: [main]
+    paths:
+      - PRD.md
+      - be/**
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 같은 PR 의 검사는 하나씩 돈다. 앞 검사를 취소하지 않는다.
+# /prd-review 가 아닌 댓글은 PR 번호로 묶지 않는다. 묶으면 PR 에 댓글을 쓸 때마다 대기 중인 검사가 밀려난다.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'issue_comment' && github.event.issue.pull_request && startsWith(github.event.comment.body, '/prd-review') && github.event.issue.number) || github.run_id }}
+  cancel-in-progress: false
+
+env:
+  CODEX_VERSION: "0.166.0"
+
+jobs:
+  # 검사할지와 대상 PR 을 정하고 "분석 중" 댓글을 단다. 이벤트 값은 모두 환경변수로 넘긴다(명령 주입 방지).
+  gate:
+    if: >-
+      (github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository)
+      || (github.event_name == 'issue_comment' && github.event.issue.pull_request && startsWith(github.event.comment.body, '/prd-review'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      run: ${{ steps.target.outputs.run }}
+      number: ${{ steps.target.outputs.number }}
+      base: ${{ steps.target.outputs.base }}
+      head_sha: ${{ steps.target.outputs.head_sha }}
+      rereview: ${{ steps.target.outputs.rereview }}
+      comment_id: ${{ steps.pending.outputs.id }}
+    steps:
+      - name: 대상 PR
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_PR: ${{ github.event.pull_request.number }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          COMMENTER: ${{ github.event.comment.user.login }}
+        run: |
+          skip() { echo "검사하지 않음: $1" | tee -a "$GITHUB_STEP_SUMMARY"; echo "run=false" >> "$GITHUB_OUTPUT"; exit 0; }
+
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request_target" ]]; then
+            mode=auto
+            number="$EVENT_PR"
+          else
+            mode=manual
+            number="$ISSUE_NUMBER"
+            perm=$(gh api "repos/$REPO/collaborators/$COMMENTER/permission" --jq .permission 2> /dev/null || echo none)
+            [[ "$perm" == "admin" || "$perm" == "maintain" || "$perm" == "write" ]] || skip "$COMMENTER 는 쓰기 권한이 없다 ($perm)"
+          fi
+
+          pr=$(gh api "repos/$REPO/pulls/$number")
+          [[ $(jq -r .state <<< "$pr") == "open" ]] || skip "#$number 가 열려 있지 않다"
+          [[ $(jq -r .base.ref <<< "$pr") == "main" ]] || skip "#$number 는 main 대상이 아니다"
+          [[ $(jq -r .head.repo.full_name <<< "$pr") == "$REPO" ]] || skip "#$number 는 외부 포크 PR 이다"
+
+          mkdir -p "$RUNNER_TEMP/input"
+          # 이 PR 에 남긴 검사 댓글 전부. 봇이 쓴 것만 본다(사람이 표시를 흉내 내도 무시). 있으면 다시 검사다.
+          gh api --paginate "repos/$REPO/issues/$number/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- prd-review -->"))) | .body + "\n\n---\n"' \
+            > "$RUNNER_TEMP/input/previous.md"
+          if [[ "$mode" == "auto" ]]; then
+            [[ $(jq -r .draft <<< "$pr") == "false" ]] || skip "#$number 는 draft 다. ready 로 바꾸면 검사한다"
+            ! jq -e '.labels | any(.name == "skip-ai-review")' <<< "$pr" > /dev/null || skip "#$number 에 skip-ai-review 라벨이 있다. 검사하려면 /prd-review 댓글로"
+            [[ ! -s "$RUNNER_TEMP/input/previous.md" ]] || skip "#$number 는 이미 검사했다. 다시 검사는 /prd-review 댓글로"
+          fi
+          rereview=true
+          [[ -s "$RUNNER_TEMP/input/previous.md" ]] || { rm -f "$RUNNER_TEMP/input/previous.md"; rereview=false; }
+
+          {
+            echo "run=true"
+            echo "number=$number"
+            echo "base=$(jq -r .base.sha <<< "$pr")"
+            echo "head_sha=$(jq -r .head.sha <<< "$pr")"
+            echo "rereview=$rereview"
+          } >> "$GITHUB_OUTPUT"
+          echo "PR #$number ($mode)" >> "$GITHUB_STEP_SUMMARY"
+
+      - if: steps.target.outputs.rereview == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: prd-review-previous
+          path: ${{ runner.temp }}/input/previous.md
+
+      # main 의 scripts/ 만 받는다.
+      - if: steps.target.outputs.run == 'true'
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      - name: 댓글 "분석 중"
+        id: pending
+        if: steps.target.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ steps.target.outputs.number }}
+          HEAD_SHA: ${{ steps.target.outputs.head_sha }}
+          REREVIEW: ${{ steps.target.outputs.rereview }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 scripts/prd-review.py pending > "$RUNNER_TEMP/pending.md"
+          id=$(gh api --method POST "repos/$REPO/issues/$PR/comments" -F "body=@$RUNNER_TEMP/pending.md" --jq .id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  # Codex 는 이 잡에서만 돈다. 레포 읽기 권한만 주고, 댓글은 다음 잡이 쓴다.
+  review:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: codex
+    steps:
+      # 지시문 · 결과 형식 · 스크립트는 main 의 것을 쓴다.
+      - uses: actions/checkout@v6
+        with:
+          path: ci
+          persist-credentials: false
+
+      # 검사할 PR 은 gate 가 읽은 head 커밋을 받는다. 읽기만 하고 실행하지 않는다.
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.gate.outputs.head_sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+
+      - if: needs.gate.outputs.rereview == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: prd-review-previous
+          path: ${{ runner.temp }}/input
+
+      - name: Codex 검사
+        env:
+          AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+          PR_BASE: ${{ needs.gate.outputs.base }}
+        run: |
+          if [[ -z "$AUTH_JSON" ]]; then
+            echo "::warning::environment codex 에 시크릿 CODEX_AUTH_JSON 이 없어 검사하지 않는다"
+            exit 0
+          fi
+          export CODEX_HOME="$RUNNER_TEMP/codex"
+          install -m 700 -d "$CODEX_HOME"
+          # 어느 단계에서 실패해도 인증 파일을 지운다.
+          trap 'rm -f "$CODEX_HOME/auth.json"' EXIT
+          (umask 077 && printf '%s\n' "$AUTH_JSON" > "$CODEX_HOME/auth.json")
+          # 토큰 하나하나를 로그에서 가린다. 시크릿 전체만 가리면 Codex 가 토큰 일부를 출력할 때 로그에 그대로 남는다.
+          jq -r '.. | strings | select(length >= 16)' "$CODEX_HOME/auth.json" | while IFS= read -r v; do echo "::add-mask::$v"; done
+          # Codex 가 실행하는 셸 명령은 이 단계의 환경변수를 물려받는다. 파일에 쓴 뒤에는 지운다.
+          unset AUTH_JSON
+          printf 'cli_auth_credentials_store = "file"\n' > "$CODEX_HOME/config.toml"
+          # 설치가 실패해도 단계를 실패시키지 않는다. 결과가 없으므로 다음 단계가 "검사 못 함"을 남긴다.
+          npm install -g --silent "@openai/codex@$CODEX_VERSION" \
+            || echo "::warning::Codex 설치가 실패했다"
+          base=$(git -C pr merge-base "$PR_BASE" HEAD)
+          # shellcheck disable=SC2016 # 백틱은 마크다운의 코드 표시라 그대로 출력한다
+          {
+            cat ci/.github/codex/prd-review.md
+            printf '\n## 검사할 변경\n\n`git diff %s...HEAD`\n' "$base"
+            if [[ -s "$RUNNER_TEMP/input/previous.md" ]]; then
+              printf '\n## 이전 검사 결과\n\n'
+              cat "$RUNNER_TEMP/input/previous.md"
+            fi
+          } > "$RUNNER_TEMP/prompt.md"
+          # 읽기 전용 샌드박스: 파일을 고치거나 네트워크로 내보내지 못한다.
+          (cd pr && codex exec -s read-only --output-schema ../ci/.github/codex/prd-review.schema.json -o "$RUNNER_TEMP/result.json" - < "$RUNNER_TEMP/prompt.md") \
+            || echo "::warning::Codex 실행이 실패했다"
+          # 결과에 로그인 정보가 섞였으면 버린다.
+          python3 ci/scripts/prd-review.py guard "$CODEX_HOME/auth.json" "$RUNNER_TEMP/result.json"
+
+      - name: 결과
+        if: success() || failure()
+        env:
+          HEAD_SHA: ${{ needs.gate.outputs.head_sha }}
+          REREVIEW: ${{ needs.gate.outputs.rereview }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 ci/scripts/prd-review.py report "$RUNNER_TEMP/result.json" > "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - if: success() || failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: prd-review
+          path: ${{ runner.temp }}/report.md
+          if-no-files-found: ignore
+
+  # "분석 중" 댓글을 결과로 고친다. 검사가 실패하거나 취소돼도 "검사 못 함"으로 고쳐, 댓글이 "분석 중"에 멈춰 있지 않게 한다.
+  comment:
+    needs: [gate, review]
+    if: always() && needs.gate.outputs.comment_id != ''
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: prd-review
+          path: ${{ runner.temp }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ID: ${{ needs.gate.outputs.comment_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # shellcheck disable=SC2016 # 백틱은 마크다운의 코드 표시라 그대로 출력한다
+          if [[ ! -s "$RUNNER_TEMP/report.md" ]]; then
+            printf '<!-- prd-review -->\n### PRD 내용 검사 (Codex)\n\n⚠️ **검사 못 함** · [실행 보기](%s)\n\n검사가 실패했거나 취소됐다. 다시 검사하려면 PR에 `/prd-review` 댓글을 쓴다.\n' "$RUN_URL" > "$RUNNER_TEMP/report.md"
+          fi
+          gh api --method PATCH "repos/$REPO/issues/comments/$ID" -F "body=@$RUNNER_TEMP/report.md" > /dev/null
+
+  # 시크릿의 Codex 로그인이 6일 지났으면 실패한다. Codex 는 로그인이 약 8일 지나면 토큰을 갱신하는데, CI 는 갱신된 토큰을 시크릿에 다시 쓸 수 없다.
+  auth-age:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: codex
+    steps:
+      - env:
+          AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+        run: |
+          if [[ -z "$AUTH_JSON" ]]; then
+            echo "::error::environment codex 에 시크릿 CODEX_AUTH_JSON 이 없다"
+            exit 1
+          fi
+          # 토큰은 읽지 않고 마지막 로그인 시각만 본다.
+          if ! days=$(jq -er '.last_refresh | sub("\\.[0-9]+"; "") | fromdateiso8601 | ((now - .) / 86400 | floor)' <<< "$AUTH_JSON"); then
+            echo "::error::시크릿에서 마지막 로그인 시각을 읽지 못했다"
+            exit 1
+          fi
+          echo "Codex 로그인 경과: ${days}일" >> "$GITHUB_STEP_SUMMARY"
+          if ((days >= 6)); then
+            echo "::error::Codex 로그인이 ${days}일 지났다. 다시 로그인해 environment codex 의 시크릿 CODEX_AUTH_JSON 을 갱신한다 (.github/README.md)"
+            exit 1
+          fi
