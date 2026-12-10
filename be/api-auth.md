@@ -104,7 +104,8 @@
 |---|---|---|
 | 400 | `AUTH_INVALID_OAUTH_CODE` | 인가 코드를 쓸 수 없음 (만료, 이미 씀, 콜백 주소 불일치) |
 | 400 | `AUTH_REDIRECT_URI_NOT_ALLOWED` | **추가.** `redirectUri`가 허용 목록에 없음. 글자 그대로 같아야 한다. message: "허용하지 않은 로그인 주소입니다." |
-| 500 | `AUTH_OAUTH_UNAVAILABLE` | 카카오에 연결할 수 없음 |
+| 503 | `AUTH_OAUTH_UNAVAILABLE` | 카카오에 연결할 수 없음 (카카오 서버 오류 · 응답 시간 초과 · 앱 정보 오류(카카오 401)) |
+| 503 | `AUTH_OAUTH_RATE_LIMITED` | 카카오 호출 한도를 넘음 |
 
 바뀌는 것
 
@@ -349,10 +350,10 @@
 | HTTP | code | 언제 |
 |---|---|---|
 | 400 | `INVALID_INPUT` | `reasons`가 없거나 빈 배열임. `null`이나 모르는 코드가 섞임 |
-| 500 | `AUTH_OAUTH_UNAVAILABLE` | 카카오 연결 끊기에 실패함 |
-| 500 | `AUTH_OAUTH_RATE_LIMITED` | 카카오 호출 한도를 넘음 |
+| 503 | `AUTH_OAUTH_UNAVAILABLE` | 카카오 연결 끊기에 실패함 |
+| 503 | `AUTH_OAUTH_RATE_LIMITED` | 카카오 호출 한도를 넘음 |
 
-- 500이면 아무것도 바뀌지 않는다. 같은 요청을 다시 보낼 수 있다. 화면은 탈퇴 실패 화면이다 (PRD COMMON-04)
+- 503이면 아무것도 바뀌지 않는다. 같은 요청을 다시 보낼 수 있다. 화면은 탈퇴 실패 화면이다 (PRD COMMON-04)
 - 카카오 연결을 끊고, 모든 기기의 리프레시 토큰을 지운다
 - 탈퇴하면 남은 액세스 토큰도 바로 401 `AUTH_UNAUTHORIZED`다
 - 같은 회원의 탈퇴 요청이 동시에 와도 한 번만 처리한다. 늦은 요청도 204다
