@@ -24,14 +24,25 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-STATUSES = ("확정", "논의", "보류")
+STATUSES = ("확정", "결정 필요")
 REQ_ID = r"(?:IMPORT|PROCESS|INSIGHT|CHAT|COMMON)-\d+"
 OQ_ID = r"OQ-\d+"
 REQ_LINE = re.compile(rf"^- \*\*({REQ_ID})\*\* ")
-REQ_LINE_FULL = re.compile(rf"^- \*\*({REQ_ID})\*\* .+ · ({'|'.join(STATUSES)}) \(\d{{1,2}}/\d{{1,2}}\)$")
+# 확정은 표시하지 않는다. 결정 필요만 줄 끝에 단다. 날짜는 결정 기록에만 쓴다. 보류는 5절로 옮긴다.
+REQ_OPEN_STATUS = re.compile(r" · `(결정 필요)`$")
+# 백틱 없이 쓴 결정 필요 표시
+PLAIN_NEED_MARK = re.compile(r" · 결정 필요(\s*$|\s*\|)")
+# 본문에 남은 보류 표시. 보류한 기능 · 내용은 5절 범위 밖에만 둔다
+DEFERRED_MARK = re.compile(r" · 보류(\s*$|\s*\||\. )")
+OUT_OF_SCOPE_ID = re.compile(rf"^\| ({REQ_ID}) \|")
+# 본문 줄 끝의 상태 표시 뒤 날짜(`· 결정 필요 (12/2)`), 또는 확정 표시(`· 확정`, `· 확정 (12/2)`)
+STATUS_WITH_DATE = re.compile(r" · `?(확정|결정 필요|논의|보류)`? \(\d{1,2}/\d{1,2}\)")
+# 쓰지 않는 옛 상태 표시
+OLD_DISCUSS_MARK = re.compile(r" · 논의(\s*$|\s*\||\. )")
+CONFIRMED_MARK = re.compile(r" · 확정\s*$")
 FEATURE_ROW = re.compile(rf"^\| ({REQ_ID}) \|([^|]*)\|([^|]*)\|([^|]*)\|\s*$")
-READINESS_HEADER = re.compile(r"^\| 도메인 \| 확정 \| 논의 \| 보류 \|")
-READINESS_ROW = re.compile(r"^\| ([^|]+?) \| (\d+) \| (\d+) \| (\d+) \|")
+READINESS_HEADER = re.compile(r"^\| 도메인 \| 확정 \| 결정 필요 \|")
+READINESS_ROW = re.compile(r"^\| ([^|]+?) \| (\d+) \| (\d+) \|")
 OQ_ROW = re.compile(rf"^\| ({OQ_ID}) \|")
 
 
@@ -56,9 +67,16 @@ class Prd:
     out_of_scope: str = ""
     open_oqs: dict[str, int] = field(default_factory=dict)  # OQ ID -> 줄
     log_lines: set[int] = field(default_factory=set)  # 결정 기록 안의 줄
+    marked_lines: list[int] = field(default_factory=list)  # 결정 기록 밖에서 확정 표시나 상태 뒤 날짜를 단 줄
+    old_marks: list[int] = field(default_factory=list)  # 결정 기록 밖에서 쓰지 않는 `· 논의`를 단 줄
+    deferred_marks: list[int] = field(default_factory=list)  # 결정 기록 밖에서 `· 보류`를 단 줄
+    plain_need_marks: list[int] = field(default_factory=list)  # 백틱 없이 `· 결정 필요`를 단 줄
+    out_of_scope_ids: set[str] = field(default_factory=set)  # 5절 표 ID 칸의 요구사항 ID
 
 
-def parse(text: str) -> Prd:
+def parse(text: str, strict: bool = True) -> Prd:
+    # strict=False 는 --base 쪽 PRD 를 읽을 때 쓴다. 표기 규칙이 바뀐 직후에는 옛 PRD 의 준비 상태 표 모양이 달라서,
+    # 비교에 필요한 ID · OQ 만 읽고 준비 상태 표는 없어도 넘어간다.
     lines = text.splitlines()
     heads = [(i, m.group(1)) for i, l in enumerate(lines, 1) if (m := re.match(r"^## (\d+)\. ", l))]
     sections = {}
@@ -88,7 +106,7 @@ def parse(text: str) -> Prd:
                 prd.readiness[m.group(1).strip()] = (i, Counter(dict(zip(STATUSES, map(int, m.groups()[1:])))))
     if not prd.features:
         raise StructureError("3절 기능 목록 표를 찾지 못했다")
-    if not prd.readiness:
+    if strict and not prd.readiness:
         raise StructureError("3절 도메인별 준비 상태 표를 찾지 못했다")
 
     in_log = False
@@ -99,13 +117,24 @@ def parse(text: str) -> Prd:
         if in_log:
             prd.log_lines.add(i)
             continue
+        if STATUS_WITH_DATE.search(l) or CONFIRMED_MARK.search(l):
+            prd.marked_lines.append(i)
+        if OLD_DISCUSS_MARK.search(l):
+            prd.old_marks.append(i)
+        if DEFERRED_MARK.search(l):
+            prd.deferred_marks.append(i)
+        if PLAIN_NEED_MARK.search(l):
+            prd.plain_need_marks.append(i)
         if m := REQ_LINE.match(l):
-            full = REQ_LINE_FULL.match(l)
-            prd.requirements.append((i, m.group(1), full.group(2) if full else None))
+            st = REQ_OPEN_STATUS.search(l)
+            prd.requirements.append((i, m.group(1), st.group(1) if st else "확정"))
     if not prd.requirements:
-        raise StructureError("4절에서 요구사항 줄(`- **ID** 내용 · 상태 (날짜)`)을 찾지 못했다")
+        raise StructureError("4절에서 요구사항 줄(`- **ID** 내용`)을 찾지 못했다")
 
     prd.out_of_scope = "\n".join(l for _, l in body("5"))
+    for _, l in body("5"):
+        if m := OUT_OF_SCOPE_ID.match(l):
+            prd.out_of_scope_ids.add(m.group(1))
 
     for i, l in body("6"):
         if m := OQ_ROW.match(l):
@@ -116,7 +145,7 @@ def parse(text: str) -> Prd:
 
 
 def base_status(status: str) -> str:
-    # "확정 · 시작 시점 논의" 처럼 뒤에 붙은 말은 빼고 앞의 상태만 본다.
+    # "확정 · 시작 시점 결정 필요" 처럼 뒤에 붙은 말은 빼고 앞의 상태만 본다.
     return status.split(" · ")[0].strip()
 
 
@@ -125,9 +154,15 @@ def check_prd(prd: Prd) -> list[Finding]:
     add = lambda line, msg: f.append(Finding("PRD.md", line, msg))  # noqa: E731
 
     seen: dict[str, int] = {}
+    for line in prd.marked_lines:
+        add(line, "본문에 확정 표시나 상태 뒤 날짜가 있다. 확정은 표시하지 않고, 정해야 하는 줄에만 ``· `결정 필요` ``를 날짜 없이 단다. 날짜는 결정 기록에 쓴다 (AGENTS.md「상태와 출처」)")
+    for line in prd.plain_need_marks:
+        add(line, "결정 필요 표시는 백틱으로 감싼다: ``· `결정 필요` `` (AGENTS.md「상태와 출처」)")
+    for line in prd.deferred_marks:
+        add(line, "본문에 `· 보류`가 있다. 보류한 기능 · 내용은 3절 · 4절에서 빼고 5절 범위 밖에 ID와 함께 옮긴다 (AGENTS.md「상태와 출처」)")
+    for line in prd.old_marks:
+        add(line, "`· 논의`는 쓰지 않는다. 정해졌으면 표시를 지우고, 정해야 하면 ``· `결정 필요` ``를 단다 (AGENTS.md「상태와 출처」)")
     for line, rid, status in prd.requirements:
-        if status is None:
-            add(line, f"{rid} 줄이 `- **ID** 내용 · 상태 (날짜)` 형식으로 끝나지 않는다. 상태와 날짜를 줄 맨 끝에 둔다 (AGENTS.md「상태와 출처」)")
         if rid in seen:
             add(line, f"{rid}가 4절에 두 번 있다 ({seen[rid]}줄). 요구사항 ID는 한 줄에만 쓴다 (AGENTS.md「ID」)")
         seen.setdefault(rid, line)
@@ -138,7 +173,7 @@ def check_prd(prd: Prd) -> list[Finding]:
             add(line, f"{rid}가 3절 기능 목록에는 있는데 4절 요구사항에 없다 (AGENTS.md「구조」: 3절과 4절은 항상 같게)")
             continue
         if base_status(status) not in STATUSES:
-            add(line, f"{rid}의 3절 상태 `{status}`는 확정 · 논의 · 보류로 시작해야 한다")
+            add(line, f"{rid}의 3절 상태 `{status}`는 확정 · 결정 필요로 시작해야 한다")
             continue
         req_line, rstatus = req_status[rid]
         if rstatus and base_status(status) != rstatus:
@@ -161,9 +196,8 @@ def check_prd(prd: Prd) -> list[Finding]:
             exp = " · ".join(f"{s} {want[s]}" for s in STATUSES)
             add(line, f"`{domain}` 준비 상태 개수가 기능 목록과 다르다. 기능 목록으로 세면 {exp}다")
 
-    for line, rid, status in prd.requirements:
-        if status == "보류" and rid not in prd.out_of_scope:
-            add(line, f"{rid}가 보류인데 5절 범위 밖 표에 없다. 보류한 항목은 5절로 옮긴다 (AGENTS.md「결론과 결정 기록」)")
+    for rid in sorted(prd.out_of_scope_ids & set(prd.features)):
+        add(prd.features[rid][0], f"{rid}가 5절 범위 밖에도 있고 3절 기능 목록에도 있다. 범위 밖이면 3절 · 4절에서 빼고, 다시 범위로 넣으면 5절에서 뺀다 (AGENTS.md「상태와 출처」)")
 
     six_start, six_end = prd.sections["6"]
     for i, l in enumerate(prd.lines, 1):
@@ -189,7 +223,7 @@ def check_be(root: Path, prd: Prd) -> list[Finding]:
 
 def check_diff(base_text: str, prd: Prd) -> list[Finding]:
     f = []
-    base = parse(base_text)
+    base = parse(base_text, strict=False)
     six = prd.sections["6"][0]
     head_lines = prd.lines
     added = [l for l in head_lines if l not in set(base.lines)]
@@ -205,8 +239,8 @@ def check_diff(base_text: str, prd: Prd) -> list[Finding]:
 
     base_ids = set(base.features) | {rid for _, rid, _ in base.requirements}
     head_ids = set(prd.features) | {rid for _, rid, _ in prd.requirements}
-    for rid in sorted(base_ids - head_ids):
-        f.append(Finding("PRD.md", prd.sections["3"][0], f"{rid}가 사라졌다. 요구사항 ID는 지우지 않는다. 뺄 때는 보류로 한 줄 남기고 5절로 옮긴다 (AGENTS.md「ID」)"))
+    for rid in sorted(base_ids - head_ids - prd.out_of_scope_ids):
+        f.append(Finding("PRD.md", prd.sections["3"][0], f"{rid}가 사라졌다. 요구사항 ID는 지우지 않는다. 범위에서 뺄 때는 5절 범위 밖 표의 ID 칸으로 옮긴다 (AGENTS.md「ID」)"))
     return f
 
 
