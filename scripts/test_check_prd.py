@@ -18,14 +18,13 @@ PRD = """# PRD
 | ID | 기능 | 도메인 | 상태 |
 |---|---|---|---|
 | IMPORT-01 | 링크 저장 | 가져오기 | 확정 |
-| IMPORT-02 | 지원 링크 | 가져오기 | 확정 · 시작 시점 논의 |
-| CHAT-01 | 찾기 | 채팅 | 논의 |
-| CHAT-03 | 좁혀가기 | 채팅 | 보류 |
+| IMPORT-02 | 지원 링크 | 가져오기 | 확정 · 시작 시점 결정 필요 |
+| CHAT-01 | 찾기 | 채팅 | 결정 필요 |
 
-| 도메인 | 확정 | 논의 | 보류 | 채워야 할 칸 |
-|---|---|---|---|---|
-| 가져오기 | 2 | 0 | 0 | — |
-| 채팅 | 0 | 1 | 1 | — |
+| 도메인 | 확정 | 결정 필요 | 채워야 할 칸 |
+|---|---|---|---|
+| 가져오기 | 2 | 0 | — |
+| 채팅 | 0 | 1 | — |
 
 ## 4. 기능 상세
 
@@ -33,9 +32,10 @@ PRD = """# PRD
 
 #### 요구사항
 
-- **IMPORT-01** 링크 하나로 저장한다 · 확정 (12/2)
+- **IMPORT-01** 링크 하나로 저장한다
   - 메모는 OQ-46 참고
-- **IMPORT-02** 유튜브 · 블로그 · 확정 (11/19)
+- **IMPORT-02** 유튜브 · 블로그
+  - 시작 시점 저장 · `결정 필요`
 
 #### 결정 기록
 
@@ -47,14 +47,13 @@ PRD = """# PRD
 
 #### 요구사항
 
-- **CHAT-01** 저장물 안에서 찾기 · 논의 (11/30)
-- **CHAT-03** 좁혀가기. 5절 범위 밖 · 보류 (11/30)
+- **CHAT-01** 저장물 안에서 찾기 · `결정 필요`
 
 ## 5. 범위 밖
 
-| 항목 | 이유 |
-|---|---|
-| 이어 묻기 (CHAT-03) | 보류 (11/30) |
+| ID | 항목 | 이유 |
+|---|---|---|
+| CHAT-03 | 이어 묻기 | 프리런칭에서 뺌 (11/30) |
 
 ## 6. 열린 질문
 
@@ -80,41 +79,68 @@ class WholeDocument(unittest.TestCase):
     def test_valid_prd_passes(self):
         self.assertEqual(check(PRD), [])
 
-    def test_requirement_line_must_end_with_status_and_date(self):
-        bad = edit("- **CHAT-03** 좁혀가기. 5절 범위 밖 · 보류 (11/30)", "- **CHAT-03** 좁혀가기 · 보류 (11/30). 5절 범위 밖")
-        self.assertTrue(any("CHAT-03 줄이" in m and "형식" in m for m in check(bad)))
+    def test_date_after_status_on_requirement_line_fails(self):
+        bad = edit("- **CHAT-01** 저장물 안에서 찾기 · `결정 필요`", "- **CHAT-01** 저장물 안에서 찾기 · `결정 필요` (11/30)")
+        self.assertTrue(any("상태 뒤 날짜" in m for m in check(bad)))
 
-    def test_requirement_line_without_date_fails(self):
-        bad = edit("저장한다 · 확정 (12/2)", "저장한다 · 확정")
-        self.assertTrue(any("IMPORT-01 줄이" in m for m in check(bad)))
+    def test_confirmed_mark_fails(self):
+        bad = edit("- **IMPORT-01** 링크 하나로 저장한다", "- **IMPORT-01** 링크 하나로 저장한다 · 확정 (12/2)")
+        self.assertTrue(any("확정 표시" in m for m in check(bad)))
+        bad = edit("- **IMPORT-01** 링크 하나로 저장한다", "- **IMPORT-01** 링크 하나로 저장한다 · 확정")
+        self.assertTrue(any("확정 표시" in m for m in check(bad)))
+
+    def test_date_after_status_on_sub_line_fails(self):
+        bad = edit("  - 시작 시점 저장 · `결정 필요`", "  - 시작 시점 저장 · `결정 필요` (12/2)")
+        self.assertTrue(any("상태 뒤 날짜" in m for m in check(bad)))
+
+    def test_plain_need_mark_fails(self):
+        bad = edit("  - 시작 시점 저장 · `결정 필요`", "  - 시작 시점 저장 · 결정 필요")
+        self.assertTrue(any("백틱으로 감싼다" in m for m in check(bad)))
+
+    def test_old_discuss_mark_fails(self):
+        bad = edit("  - 시작 시점 저장 · `결정 필요`", "  - 시작 시점 저장 · 논의")
+        self.assertTrue(any("`· 논의`는 쓰지 않는다" in m for m in check(bad)))
+
+    def test_status_and_date_in_decision_log_pass(self):
+        # 결정 기록의 "12/2 확정: …" 줄은 본문이 아니라 지적하지 않는다.
+        self.assertFalse(any("상태 뒤 날짜" in m or "확정 표시" in m for m in check(PRD)))
+
+    def test_requirement_line_without_mark_is_confirmed(self):
+        bad = edit("| IMPORT-01 | 링크 저장 | 가져오기 | 확정 |", "| IMPORT-01 | 링크 저장 | 가져오기 | 결정 필요 |")
+        bad = edit("| 가져오기 | 2 | 0 | — |", "| 가져오기 | 1 | 1 | — |", bad)
+        self.assertTrue(any("IMPORT-01 상태가 4절은 `확정`" in m for m in check(bad)))
 
     def test_status_differs_between_section_3_and_4(self):
-        bad = edit("- **CHAT-01** 저장물 안에서 찾기 · 논의 (11/30)", "- **CHAT-01** 저장물 안에서 찾기 · 확정 (12/9)")
+        bad = edit("- **CHAT-01** 저장물 안에서 찾기 · `결정 필요`", "- **CHAT-01** 저장물 안에서 찾기")
         self.assertTrue(any("CHAT-01 상태가 4절은 `확정`" in m for m in check(bad)))
 
     def test_status_suffix_in_section_3_is_ignored(self):
-        # IMPORT-02 는 3절이 "확정 · 시작 시점 논의", 4절이 "확정"이라 같다.
+        # IMPORT-02 는 3절이 "확정 · 시작 시점 결정 필요", 4절 ID 줄은 표시가 없어 확정이라 같다.
         self.assertFalse(any("IMPORT-02" in m for m in check(PRD)))
 
     def test_id_only_in_section_3(self):
-        bad = edit("| CHAT-01 | 찾기 | 채팅 | 논의 |\n", "| CHAT-01 | 찾기 | 채팅 | 논의 |\n| CHAT-02 | 답변 | 채팅 | 논의 |\n")
+        bad = edit("| CHAT-01 | 찾기 | 채팅 | 결정 필요 |\n", "| CHAT-01 | 찾기 | 채팅 | 결정 필요 |\n| CHAT-02 | 답변 | 채팅 | 결정 필요 |\n")
         self.assertTrue(any("CHAT-02가 3절 기능 목록에는 있는데" in m for m in check(bad)))
 
     def test_id_only_in_section_4(self):
-        bad = edit("- **IMPORT-02** 유튜브", "- **IMPORT-05** 썸네일 · 확정 (12/5)\n- **IMPORT-02** 유튜브")
+        bad = edit("- **IMPORT-02** 유튜브", "- **IMPORT-05** 썸네일\n- **IMPORT-02** 유튜브")
         self.assertTrue(any("IMPORT-05가 4절 요구사항에는 있는데" in m for m in check(bad)))
 
     def test_duplicate_requirement_id(self):
-        bad = edit("- **IMPORT-02** 유튜브", "- **IMPORT-01** 다시 · 확정 (12/2)\n- **IMPORT-02** 유튜브")
+        bad = edit("- **IMPORT-02** 유튜브", "- **IMPORT-01** 다시\n- **IMPORT-02** 유튜브")
         self.assertTrue(any("IMPORT-01가 4절에 두 번" in m for m in check(bad)))
 
     def test_readiness_count_mismatch(self):
-        bad = edit("| 채팅 | 0 | 1 | 1 | — |", "| 채팅 | 1 | 0 | 1 | — |")
+        bad = edit("| 채팅 | 0 | 1 | — |", "| 채팅 | 1 | 0 | — |")
         self.assertTrue(any("`채팅` 준비 상태 개수" in m for m in check(bad)))
 
-    def test_deferred_requirement_missing_from_section_5(self):
-        bad = edit("| 이어 묻기 (CHAT-03) | 보류 (11/30) |", "| 이어 묻기 | 보류 (11/30) |")
-        self.assertTrue(any("CHAT-03가 보류인데 5절" in m for m in check(bad)))
+    def test_deferred_mark_in_body_fails(self):
+        bad = edit("  - 시작 시점 저장 · `결정 필요`", "  - 시작 시점 저장 · 보류")
+        self.assertTrue(any("`· 보류`" in m for m in check(bad)))
+
+    def test_id_in_both_section_3_and_5_fails(self):
+        bad = edit("| CHAT-03 | 이어 묻기 |", "| CHAT-01 | 이어 묻기 |")
+        self.assertTrue(any("CHAT-01가 5절 범위 밖에도 있고" in m for m in check(bad)))
 
     def test_reference_to_closed_oq(self):
         bad = edit("메모는 OQ-46 참고", "메모는 OQ-26 참고")
@@ -173,9 +199,17 @@ class Diff(unittest.TestCase):
         head = edit("| OQ-48 | 카드 순서 | 디자인 | |", "| OQ-48 | 카드 순서 | 디자인 | |\n| OQ-52 | 새 질문 | 서버 | |")
         self.assertEqual(self.diff(head), [])
 
+    def test_requirement_id_moved_to_section_5_passes(self):
+        head = edit("| IMPORT-02 | 지원 링크 | 가져오기 | 확정 · 시작 시점 결정 필요 |\n", "")
+        head = edit("| 가져오기 | 2 | 0 | — |", "| 가져오기 | 1 | 0 | — |", head)
+        head = edit("- **IMPORT-02** 유튜브 · 블로그\n  - 시작 시점 저장 · `결정 필요`\n", "", head)
+        head = edit("| CHAT-03 | 이어 묻기 | 프리런칭에서 뺌 (11/30) |", "| CHAT-03 | 이어 묻기 | 프리런칭에서 뺌 (11/30) |\n| IMPORT-02 | 지원 링크 | 다음 단계로 (12/14) |", head)
+        self.assertFalse(any("IMPORT-02가 사라졌다" in m for m in self.diff(head)))
+        self.assertEqual(check(head), [])
+
     def test_requirement_id_removed(self):
-        head = edit("| IMPORT-02 | 지원 링크 | 가져오기 | 확정 · 시작 시점 논의 |\n", "")
-        head = edit("- **IMPORT-02** 유튜브 · 블로그 · 확정 (11/19)\n", "", head)
+        head = edit("| IMPORT-02 | 지원 링크 | 가져오기 | 확정 · 시작 시점 결정 필요 |\n", "")
+        head = edit("- **IMPORT-02** 유튜브 · 블로그\n  - 시작 시점 저장 · `결정 필요`\n", "", head)
         self.assertTrue(any("IMPORT-02가 사라졌다" in m for m in self.diff(head)))
 
 
