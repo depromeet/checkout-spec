@@ -1,0 +1,71 @@
+name: pr-format
+
+# main으로 가는 PR의 제목 · 본문이 AGENTS.md「커밋 · PR」형식을 지키는지 scripts/check-pr.py로 본다. 규칙: .github/checks.md
+#   - 본문만 고쳐도(edited) 다시 돈다. PR에 댓글 하나를 두고 결과로 고친다
+#   - 검사 스크립트는 main의 것을 쓴다. PR에서 검사를 고쳐 통과하는 것을 막기 위해서다
+#   - 제목 · 본문은 환경 변수로만 넘긴다. 명령에 직접 넣지 않는다
+#   - 잡 이름 pr-format이 "main 보호" Ruleset의 필수 상태 체크 이름이다. 바꾸면 Ruleset도 같이 바꾼다
+#   - 시크릿을 쓰지 않는다
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+# 같은 PR에서 새로 돌면 앞 검사를 취소한다. 취소된 검사는 댓글을 고치지 않는다.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-format:
+    name: pr-format
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      # 외부 포크 PR은 쓰기 토큰이 없어 댓글을 쓰지 못한다. 검사 결과는 실행 요약에만 남긴다.
+      COMMENT: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      # 러너에 있는 python3를 쓴다. 스크립트는 기본 라이브러리만 쓴다.
+      - name: 형식 검사
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          code=0
+          python3 scripts/check-pr.py --markdown "$RUNNER_TEMP/result.md" || code=$?
+          if [[ -s "$RUNNER_TEMP/result.md" ]]; then
+            cat "$RUNNER_TEMP/result.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$code"
+
+      # 검사가 실패해도 결과를 쓴다. 봇이 쓴 댓글 중 표시가 있는 것만 고친다.
+      - name: 댓글 결과
+        if: (success() || failure()) && env.COMMENT == 'true'
+        run: |
+          if [[ -s "$RUNNER_TEMP/result.md" ]]; then
+            result=$(cat "$RUNNER_TEMP/result.md")
+          else
+            result="⚠️ **검사 못 함** · main에 검사 스크립트가 없거나 검사가 중간에 멈췄다"
+          fi
+          body=$(printf '<!-- pr-format -->\n### PR 형식 검사\n\n%s\n\n[실행 보기](%s) · 제목 · 본문을 고치거나 푸시하면 다시 검사한다. 형식: `.github/PULL_REQUEST_TEMPLATE.md`\n' "$result" "$RUN_URL")
+          id=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- pr-format -->"))) | .id' | head -n 1)
+          if [[ -n "$id" ]]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$id" -f "body=$body" > /dev/null
+          else
+            gh api --method POST "repos/$REPO/issues/$PR/comments" -f "body=$body" > /dev/null
+          fi
