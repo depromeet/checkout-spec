@@ -1,0 +1,4 @@
+# 모든 파일의 리뷰어. PR이 열리면 아래 사람들에게 리뷰 요청이 자동으로 간다
+* @devjaeyoon @dododokk @Hyunyoung00 @jinjin423 @nahyeon99 @SH-Seol @sikkzz @WookGyeong
+# be/(서버 API 스펙)는 서버 파트만 고친다. 승인 규칙은 .github/workflows/review-policy.yml
+/be/ @nahyeon99 @SH-Seol

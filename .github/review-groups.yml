@@ -1,0 +1,15 @@
+# 파트별 승인 검사(.github/workflows/review-policy.yml)의 그룹.
+# PR 작성자의 그룹을 뺀 나머지 그룹에서 각각 1명 이상 승인해야 main에 머지된다.
+# be/는 server 그룹만 고친다. 다른 그룹이 be/를 바꾸면 검사가 실패한다.
+# 검사는 main의 이 파일을 읽는다. 바꾸려면 이 파일을 고치는 PR을 먼저 머지한다.
+server:
+  - nahyeon99
+  - SH-Seol
+fe:
+  - sikkzz
+  - devjaeyoon
+  - dododokk
+design:
+  - WookGyeong
+  - Hyunyoung00
+  - jinjin423

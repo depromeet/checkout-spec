@@ -1,0 +1,44 @@
+name: review-policy
+
+# main으로 가는 PR은 작성자 파트를 뺀 나머지 파트(server · fe · design)에서 각각 1명 이상 승인해야 머지된다.
+#   - be/(서버 API 스펙)는 서버 파트만 고친다. 다른 파트가 be/를 바꾸면 승인과 상관없이 실패한다
+#   - 그룹: main의 .github/review-groups.yml. PR에서 그룹을 고쳐 통과하는 것을 막으려고 PR 브랜치의 것은 읽지 않는다
+#   - 판정: main의 scripts/review-policy.py. 사람마다 가장 최근 리뷰 상태만 보고, 작성자 본인은 뺀다
+#     PR에서 검사를 고쳐 통과하는 것을 막으려고 PR 브랜치의 스크립트는 쓰지 않는다
+#   - 잡 이름 review-policy가 "main 보호" Ruleset의 필수 상태 체크 이름이다. 바꾸면 Ruleset도 같이 바꾼다
+#   - 시크릿을 쓰지 않는다
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [main]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: review-policy-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review-policy:
+    name: review-policy
+    # pull_request_review는 대상 브랜치로 거를 수 없어 여기서 거른다
+    if: github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: 파트별 승인 확인
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          GROUPS_REF: main
+        run: python3 scripts/review-policy.py
