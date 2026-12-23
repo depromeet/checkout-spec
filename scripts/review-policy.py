@@ -8,6 +8,8 @@
     - 코멘트만 남긴 리뷰(COMMENTED)는 이전 상태를 바꾸지 않는다 (GitHub의 승인 판정과 같다)
   - 작성자 본인의 리뷰는 세지 않는다
   - 그룹 파일은 PR 브랜치가 아니라 main의 것을 읽는다
+  - be/(서버 API 스펙)는 서버 파트만 고친다
+    - be/ 아래 파일을 바꾼 PR의 작성자가 server 그룹이 아니면 승인과 상관없이 실패
 
 환경 변수: GH_TOKEN, REPO(owner/name), PR_NUMBER, PR_AUTHOR, [GROUPS_REF=main], [GITHUB_STEP_SUMMARY]
 """
@@ -20,6 +22,8 @@ import urllib.request
 
 GROUPS_PATH = ".github/review-groups.yml"
 STATE_CHANGING = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
+OWNED_DIR = "be/"
+OWNER_GROUP = "server"
 
 
 def parse_groups(text):
@@ -54,25 +58,44 @@ def latest_states(reviews, author):
     return states
 
 
-def evaluate(groups, author, reviews):
+def owned_paths(files):
+    """바뀐 파일 중 be/ 아래 것. 이름을 바꾼 파일은 바꾸기 전 경로도 본다."""
+    return sorted({p for p in files if p.startswith(OWNED_DIR)})
+
+
+def evaluate(groups, author, reviews, files):
     lower = {g: {m.lower() for m in ms} for g, ms in groups.items()}
     author_groups = [g for g, ms in lower.items() if author.lower() in ms]
-    required = [g for g in groups if g not in author_groups]
+    owned = owned_paths(files)
+
+    if owned and OWNER_GROUP not in author_groups:
+        rule, required = "owned-by-server", []
+    else:
+        rule, required = "parts", [g for g in groups if g not in author_groups]
+
     approvers = {u for u, s in latest_states(reviews, author).items() if s == "APPROVED"}
     approvals = {g: sorted(approvers & lower[g]) for g in required}
     missing = [g for g in required if not approvals[g]]
     return {
+        "rule": rule,
         "author_groups": author_groups,
         "required": required,
         "approvals": approvals,
         "missing": missing,
-        "passed": not missing,
+        "blocked_paths": owned if rule == "owned-by-server" else [],
+        "passed": rule != "owned-by-server" and not missing,
     }
 
 
 def summary(result, author):
     author_group = ", ".join(result["author_groups"]) or "없음"
     lines = ["## review-policy", ""]
+    if result["rule"] == "owned-by-server":
+        lines.append(f"실패. 작성자 그룹: {author_group} / be/는 서버 파트만 고친다")
+        lines += ["", "be/에서 고칠 것은 PRD 열린 질문이나 서버 파트 요청으로 남긴다. 이 PR에서는 아래 파일을 뺀다.", ""]
+        lines += [f"- `{p}`" for p in result["blocked_paths"]]
+        lines += ["", f"작성자: `{author}`"]
+        return "\n".join(lines) + "\n"
     if result["passed"]:
         lines.append(f"통과. 작성자 그룹: {author_group}")
     else:
@@ -107,6 +130,20 @@ def fetch_reviews(repo, pr, token):
         page += 1
 
 
+def fetch_files(repo, pr, token):
+    """PR에서 바뀐 파일 경로. 이름을 바꾼 파일은 바꾸기 전 경로도 넣는다."""
+    files, page = [], 1
+    while True:
+        batch = api(f"repos/{repo}/pulls/{pr}/files?per_page=100&page={page}", token)
+        for f in batch:
+            files.append(f["filename"])
+            if f.get("previous_filename"):
+                files.append(f["previous_filename"])
+        if len(batch) < 100:
+            return files
+        page += 1
+
+
 def fetch_groups(repo, ref, token):
     data = api(f"repos/{repo}/contents/{GROUPS_PATH}?ref={ref}", token)
     return parse_groups(base64.b64decode(data["content"]).decode("utf-8"))
@@ -120,7 +157,7 @@ def main():
     ref = os.environ.get("GROUPS_REF", "main")
 
     groups = fetch_groups(repo, ref, token)
-    result = evaluate(groups, author, fetch_reviews(repo, pr, token))
+    result = evaluate(groups, author, fetch_reviews(repo, pr, token), fetch_files(repo, pr, token))
     text = summary(result, author)
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
