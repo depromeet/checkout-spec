@@ -77,6 +77,7 @@
   "thumbnailUrl": "https://...",
   "platform": "NOTION",
   "platformName": "노션",
+  "originalUrl": "https://www.notion.so/...",
   "savedAt": "2026-12-12T03:00:00Z",
   "memo": null,
   "confirmed": false,
@@ -90,14 +91,15 @@
 | `title` | 없으면 `null` |
 | `thumbnailUrl` | 없으면 `null`. 대체 이미지를 보여 준다 (IMPORT-05). 인스타그램 게시물은 첫 이미지, 릴스는 커버 이미지다 ([가져오기 플랫폼별 정리 재료](api-import.md#플랫폼별-정리-재료)). 주소가 있어도 이미지를 불러오지 못하면 대체 이미지를 보여 준다 (PRD 4-1 제약) |
 | `platform` | `YOUTUBE`, `BLOG`, `NOTION`, `OTHER` |
-| `platformName` | 화면에 보이는 플랫폼 이름. C 유형 카드가 보여 준다. 정하는 법은 [가져오기 2절](api-import.md#2-공통-모양) `platformName`과 같다. `null`이면 5절 3번 |
+| `platformName` | 화면에 보이는 플랫폼 이름. C 유형 카드가 보여 준다. 정하는 법은 [가져오기 2절](api-import.md#2-공통-모양) `platformName`과 같다. `null`이고 메모도 없으면 `originalUrl`을 보여 준다 (INSIGHT-01) |
+| `originalUrl` | 저장한 원문 주소. 항상 있다. 메모도 플랫폼 이름도 없는 C 유형 카드가 보여 준다 (INSIGHT-01). S-3과 달리 유튜브 시작 시점(`t=N`)을 붙이지 않는다 (개발 서버 반영 전, 서버 #367) |
 | `savedAt` | 저장한 시각 |
 | `memo` | 없으면 `null`. C 유형 카드가 보여 준다 |
 | `confirmed` | 거짓이면 "미확인" 표시 (INSIGHT-04) |
 | `bookmarked` | 북마크 여부 |
 
 - 카테고리는 카드에 넣지 않는다 (PROCESS-02)
-- 원문 주소도 넣지 않는다. 컬렉션에서는 상세를 거쳐야 원문을 연다 (INSIGHT-04)
+- 컬렉션에서는 상세를 거쳐야 원문을 연다 (INSIGHT-04). 원문은 S-3 `originalUrl`로 연다
 
 ---
 
@@ -509,15 +511,14 @@
 
 열린 질문의 원본은 PRD다(6절과 본문의 `결정 필요`). 여기에는 이 API에 걸린 것만 둔다.
 
-| # | 질문 | 누구 | 영향 |
-|---|---|---|---|
-| 3 | `platformName`이 `null`(IP 주소처럼 도메인이 없는 주소)일 때 무엇으로 부를지 | 디자인 | S-3 · 카드 |
+없음
 
 <details>
 <summary>정한 것</summary>
 
 | # | 결론과 근거 | 영향 | 정한 날 |
 |---|---|---|---|
+| 3 | `platformName`이 `null`(IP 주소처럼 도메인이 없는 주소)이고 메모도 없는 C 유형 카드는 원문 주소를 보여 준다. 근거: 디자인 답변, PRD INSIGHT-01 (12/23) | 카드 | 12/23 |
 | 4 | 받아들인 요청 1건을 1번으로 센다. 철회하면 결과 없이 끝나고 이어 가지 않는다. 근거: 서버 제안대로 구현, 이견 없음 (#146), PRD PROCESS-02 (12/9) | S-9 · `reclassify` | 12/9 |
 
 </details>
