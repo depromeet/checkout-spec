@@ -10,7 +10,7 @@
 
 | 문서 | 도메인 | API |
 |---|---|---|
-| [api-auth.md](api-auth.md) | 인증 · 계정 | A-1 ~ A-8, A-10 · A-11 |
+| [api-auth.md](api-auth.md) | 인증 · 계정 | A-1 ~ A-11 |
 | [api-import.md](api-import.md) | 가져오기 | I-1 ~ I-5 |
 | [api-collection.md](api-collection.md) | 컬렉션 · 저장물 상세 | S-1 ~ S-11 |
 | [api-chat.md](api-chat.md) | 채팅 | C-1 ~ C-5 |
