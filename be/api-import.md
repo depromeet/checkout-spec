@@ -434,3 +434,245 @@
 1. A-5의 `aiTransferAgreed`가 거짓이면 목록 맨 위에 안내 한 줄과 [다시 동의하기]를 보여 준다
 2. 저장 · [다시 정리하기] 버튼은 숨기지 않는다. 누르면 API를 부르지 않고 동의 창을 띄운다
 3. 다시 동의하면 멈췄던 정리가 이어진다. 칩은 정리 상태 목록 1 · 2번에서 바뀐다
+
+---
+
+## 7. 다음 변경 (개발 서버 반영 전)
+
+하위호환 규칙과 배포 순서는 [README](README.md#다음-변경-개발-서버-반영-전)에 있다. 여기 없는 API는 그대로다.
+
+| # | 메서드 · 경로 | 하는 일 | 구분 |
+|---|---|---|---|
+| I-4 | `GET /api/v1/import/limits` | 이번 주 링크 · 이미지 한도를 함께 줌 | 필드 추가 |
+| I-6 | `POST /api/v1/import/links/check` | 파일에서 찾은 링크 중 이미 담은 것 확인 | 새 API |
+| I-7 | `POST /api/v1/import/batches` | 고른 링크 · 이미지를 한 번에 담기 | 새 API |
+| I-8 | `GET /api/v1/import/batches/current` | 한 번에 담기 진행 상황 | 새 API |
+| I-9 | `POST /api/v1/import/batches/{batchId}/confirm` | 완료 배너의 [확인] | 새 API |
+| I-10 | `POST /api/v1/import/images` | 이미지 파일 한 장 올리기 | 새 API |
+| I-11 | `POST /api/v1/items/images` | 이미지 한 장을 메모와 함께 담기 | 새 API |
+
+### 바뀌는 동작 (배포 2단계)
+
+- **저장 한도**: 링크와 이미지를 따로, 매주 월요일 00:00(한국 시간)에 새로 센다. I-1 · I-7의 링크를 합쳐서 센다
+  - I-1의 `saveLimit`과 I-4의 `save`는 모양 그대로 이번 주 링크 한도를 준다. `resetAt`은 다음 월요일 00:00이다
+  - 개수는 `결정 대기`다. 화면은 응답의 `limit`을 쓰고 숫자를 직접 적지 않는다
+- **원문 접근 제한**: 정리 실패가 아니라 정리 완료이고 [컬렉션 S-3](api-collection.md#s-3-저장물-상세) `linkOnly`가 참이다. 이미 `ACCESS_DENIED`인 저장물도 옮긴다. `failReason` `ACCESS_DENIED`는 더 나오지 않는다. 값은 남겨 둔다
+- **미분류**: 분류하지 못한 저장물은 기타다. 이미 미분류인 저장물도 옮긴다. I-2의 `UNCLASSIFIED`는 빈 목록, `counts.unclassified`는 0이다
+- **5분**: 저장한 때가 아니라 정리를 시작한 때부터 센다. 기다리는 시간의 제한은 `결정 대기`다
+- **자동으로 한 번 더 정리**: I-7로 담은 것이 일시적 오류로 실패하면 시간을 두고 한 번 더 정리한다. 다시 정리 한도에 세지 않는다. 그동안은 정리 중(`PENDING`)이다. 다시 하는 때는 `결정 대기`다
+- **정리 상태 카드**(I-1 · I-2 · I-3 · I-5): 이미지의 `originalUrl`은 [컬렉션 7절](api-collection.md#7-다음-변경-개발-서버-반영-전)의 이미지 주소다
+
+### 요청 본문 크기
+
+| API | 최대 크기 |
+|---|---|
+| I-6 · I-7 | 3MB |
+| I-10 | 이미지 한 장의 최대 크기(`결정 대기`, 제안 10MB)에 여유를 더한 값 |
+
+- 서버 앞단에서 본문을 64KB로 막는 변경(서버 PR #279)은 이 세 경로를 빼고 적용해야 한다
+
+### I-4. 이번 주 남은 한도
+
+응답에 `weekly`를 더한다. `save` · `retry` · `reclassify`는 그대로 준다
+
+```json
+{
+  "data": {
+    "save": { "used": 120, "limit": 500, "resetAt": "2027-01-03T15:00:00Z" },
+    "retry": { "used": 0, "limit": 5, "resetAt": "2026-12-28T15:00:00Z" },
+    "reclassify": { "used": 1, "limit": 5, "resetAt": "2026-12-28T15:00:00Z" },
+    "weekly": {
+      "link": { "used": 120, "limit": 500, "resetAt": "2027-01-03T15:00:00Z" },
+      "image": { "used": 3, "limit": 50, "resetAt": "2027-01-03T15:00:00Z" }
+    }
+  }
+}
+```
+
+- 예시의 500과 50은 정해진 값이 아니다
+- `weekly.link`는 `save`와 같은 값이다. 새 화면은 `weekly`를 쓴다
+- `reclassify`는 메모 자동 분류의 하루 한도로 뜻이 바뀐다. 이름과 모양은 그대로다
+- 배포 1단계에서는 한도가 아직 하루 단위다. 이때 `weekly`는 `null`이다. 2단계부터 값이 있다
+
+### I-6. 이미 담은 링크 확인
+
+`POST /api/v1/import/links/check`
+
+```json
+{ "urls": ["https://youtu.be/abc123", "https://blog.naver.com/abc/223456"] }
+```
+
+응답 200
+
+```json
+{
+  "data": {
+    "results": [
+      { "index": 0, "status": "NEW" },
+      { "index": 1, "status": "ALREADY_SAVED" }
+    ]
+  }
+}
+```
+
+| `status` | 뜻 |
+|---|---|
+| `NEW` | 담을 수 있다 |
+| `ALREADY_SAVED` | 이미 담은 링크다 |
+| `DUPLICATED` | 요청 안에서 앞에 나온 링크와 같은 링크다. 앞의 것만 `NEW`다 |
+| `INVALID` | 링크로 볼 수 없거나 2,048자를 넘는다 |
+
+- 한 번에 1 ~ 1,000개다. 더 많으면 나눠 보낸다. 나눠 보낸 요청 사이의 중복은 웹이 뺀다
+- 같은 링크로 보는 기준은 I-1과 같다
+- 받은 주소는 저장하지 않고 로그에도 남기지 않는다
+- 한도에 세지 않는다. 동의를 철회해도 부를 수 있다
+- 1개보다 적거나 1,000개를 넘으면 400 `INVALID_INPUT`
+
+### I-7. 한 번에 담기
+
+`POST /api/v1/import/batches`
+
+```json
+{
+  "requestId": "5f0c6a0e-6a53-4f43-9d5c-0b6a1f6f7c11",
+  "type": "LINK",
+  "urls": ["https://youtu.be/abc123", "https://blog.naver.com/abc/223456"]
+}
+```
+
+| 필드 | 필수 | 설명 |
+|---|---|---|
+| `requestId` | 예 | 웹이 만드는 UUID. 응답을 받지 못해 다시 보낼 때 같은 값을 쓴다 |
+| `type` | 예 | `LINK`, `IMAGE` |
+| `urls` | `LINK`일 때 | 담을 링크. 화면에 보일 순서대로 보낸다. 최대 개수는 일주일 링크 한도와 같다 |
+| `imageIds` | `IMAGE`일 때 | I-10에서 받은 `imageId`. 화면에 보일 순서대로 보낸다. 최대 개수는 `결정 대기` |
+
+응답 201
+
+```json
+{
+  "data": {
+    "batch": { "batchId": 7, "…": "한 번에 담기" },
+    "duplicateCount": 1,
+    "limit": { "used": 121, "limit": 500, "resetAt": "2027-01-03T15:00:00Z" }
+  }
+}
+```
+
+한 번에 담기 (`ImportBatch`)
+
+```json
+{
+  "batchId": 7,
+  "type": "LINK",
+  "status": "PROCESSING",
+  "totalCount": 120,
+  "finishedCount": 45,
+  "failedCount": 2,
+  "attentionCount": 3,
+  "createdAt": "2026-12-28T03:00:00Z"
+}
+```
+
+| 필드 | 설명 |
+|---|---|
+| `status` | `PROCESSING` 정리 중, `DONE` 모두 끝남. 자동으로 한 번 더 정리하는 것은 기다리지 않는다 |
+| `totalCount` | 담은 개수. 이미 담은 것과 겹치는 것은 뺀 수다 |
+| `finishedCount` | 정리가 끝난 개수. 실패와 자동으로 한 번 더 정리하는 것도 넣는다. 끝난 비율은 `finishedCount / totalCount`다 |
+| `failedCount` | 정리에 실패한 개수. 화면의 "N개 실패"에 이 값을 쓸지는 `결정 대기`다 |
+| `attentionCount` | 이번에 담은 것 중 확인이 필요한 저장물 수 ([컬렉션 S-13](api-collection.md#s-13-확인이-필요한-저장물)) |
+
+- 전부 담거나 하나도 담지 않는다. 저장하다 오류가 나면 하나도 담기지 않고 한도도 줄지 않는다
+- 응답을 받은 뒤에는 앱을 꺼도 정리가 이어진다
+- 같은 `requestId`로 다시 보내면 새로 담지 않고 200으로 처음 결과를 준다
+- 이미 담은 것과 요청 안에서 겹치는 것은 빼고 담는다. `duplicateCount`가 뺀 수다. 모두 겹치면 `batch`가 `null`이고 200이다
+- 메모는 받지 않는다
+- 저장 시각은 같고, 목록에서는 보낸 순서대로 보인다
+
+에러
+
+| HTTP | code | 언제 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 필드가 빠짐, 개수가 0이거나 최대를 넘음, `type`과 맞지 않는 필드 |
+| 400 | `ITEM_INVALID_URL` · `ITEM_URL_TOO_LONG` | 담을 수 없는 링크가 섞임. I-6의 `INVALID`를 빼고 보낸다 |
+| 400 | `IMPORT_IMAGE_NOT_FOUND` | 없거나, 다른 회원이 올렸거나, 기한이 지난 `imageId` |
+| 403 | `AUTH_TERMS_AGREEMENT_REQUIRED` | 동의 철회 |
+| 409 | `IMPORT_BATCH_IN_PROGRESS` | 앞서 담은 것의 정리가 끝나지 않음. 다른 기기에서 담은 것도 같다 |
+| 429 | `ITEM_SAVE_LIMIT_EXCEEDED` | 새로 담을 개수가 이번 주 남은 개수보다 많음. 일부만 담지 않는다 |
+
+- 판정 순서: 약관 동의(403) → 입력값(400) → 같은 `requestId`(200) → 진행 중(409) → 한도(429) → 저장(201)
+
+### I-8. 한 번에 담기 진행 상황
+
+`GET /api/v1/import/batches/current`
+
+```json
+{ "data": { "batch": { "batchId": 7, "…": "한 번에 담기" } } }
+```
+
+- 가장 최근에 담은 것 하나다. 담은 적이 없거나 I-9로 확인했으면 `batch`가 `null`이다
+- 컬렉션 탭과 담는 중 화면에 들어올 때 부르고, `PROCESSING`이면 5초마다 다시 부른다
+- 다른 기기에서 담은 것도 준다
+
+### I-9. 한 번에 담기 확인
+
+`POST /api/v1/import/batches/{batchId}/confirm`
+
+- 응답 204. 그 뒤 I-8이 주지 않아 배너가 없어진다. 이미 확인했어도 204다
+- 아직 `PROCESSING`이면 409 `IMPORT_BATCH_IN_PROGRESS`, 없거나 다른 회원의 것이면 404 `IMPORT_BATCH_NOT_FOUND`
+
+### I-10. 이미지 올리기
+
+`POST /api/v1/import/images` (`multipart/form-data`, 파일 필드 `file` 하나)
+
+응답 201
+
+```json
+{ "data": { "imageId": "0f1e2d3c-…", "alreadySaved": false, "savedItemId": null } }
+```
+
+- 올리기만 하고 저장물은 만들지 않는다. 한도에 세지 않는다. I-7이나 I-11로 담아야 저장물이 된다
+- 여러 장은 한 장씩 올리고, 모두 올라온 뒤 I-7을 한 번 부른다. 도중에 끊기면 하나도 담기지 않는다
+- 파일 내용이 똑같은 이미지를 이미 담았으면 200이고 `imageId`가 `null`, `alreadySaved`가 참, `savedItemId`가 그 저장물이다
+- 담지 않은 이미지는 24시간 뒤 지운다. 지난 `imageId`는 쓸 수 없다
+
+| HTTP | code | 언제 |
+|---|---|---|
+| 400 | `IMPORT_IMAGE_UNSUPPORTED_TYPE` | 받지 않는 형식. 확장자가 아니라 파일 내용으로 본다. 형식 목록은 `결정 대기` |
+| 400 | `IMPORT_IMAGE_TOO_LARGE` | 최대 크기를 넘음. 크기는 `결정 대기` |
+| 403 | `AUTH_TERMS_AGREEMENT_REQUIRED` | 동의 철회 |
+
+### I-11. 이미지 한 장 담기
+
+`POST /api/v1/items/images`
+
+```json
+{ "imageId": "0f1e2d3c-…", "memo": "거실 인테리어 참고" }
+```
+
+응답 201
+
+```json
+{
+  "data": {
+    "alreadySaved": false,
+    "item": { "itemId": 90, "…": "저장물 카드" },
+    "imageLimit": { "used": 4, "limit": 50, "resetAt": "2027-01-03T15:00:00Z" }
+  }
+}
+```
+
+- `item`은 [컬렉션 저장물 카드](api-collection.md#저장물-카드-itemcard)다
+- `memo`는 I-1과 같다. 200자를 넘으면 400 `ITEM_MEMO_TOO_LONG`
+- 같은 `imageId`를 다시 보내거나 같은 이미지를 이미 담았으면 200이고 `alreadySaved`가 참이다. 기존 메모는 바꾸지 않는다
+- 없는 `imageId`는 400 `IMPORT_IMAGE_NOT_FOUND`, 동의 철회는 403 `AUTH_TERMS_AGREEMENT_REQUIRED`, 이번 주 한도를 다 썼으면 429 `ITEM_SAVE_LIMIT_EXCEEDED`
+
+### 결정 대기
+
+| 정할 것 | 누구 | 영향 |
+|---|---|---|
+| 일주일 링크 · 이미지 개수, 한 번에 올릴 이미지 장수 | 서버 · 디자인 | I-4 `limit`, I-7 최대 개수 |
+| 이미지 형식 · 크기, 줄여서 보관할지 | 웹 · 디자인 | I-10 |
+| 이미지를 외부 AI로 보낼지와 동의 문구 | 기획 · 서버 | I-10 · I-11 전체. 정하기 전에는 이미지 API를 운영에 켜지 않는다 |
+| "N개 실패"의 뜻 | 디자인 | I-7 `failedCount` |
+| 시작 전 대기 시간의 제한, 자동으로 한 번 더 정리하는 때 | 서버 · 디자인 | 정리 실패가 되는 때 |
