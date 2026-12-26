@@ -92,7 +92,7 @@
 | `thumbnailUrl` | 없으면 `null`. 대체 이미지를 보여 준다 (IMPORT-05). 인스타그램 게시물은 첫 이미지, 릴스는 커버 이미지다 ([가져오기 플랫폼별 정리 재료](api-import.md#플랫폼별-정리-재료)). 주소가 있어도 이미지를 불러오지 못하면 대체 이미지를 보여 준다 (PRD 4-1 제약) |
 | `platform` | `YOUTUBE`, `BLOG`, `NOTION`, `OTHER` |
 | `platformName` | 화면에 보이는 플랫폼 이름. C 유형 카드가 보여 준다. 정하는 법은 [가져오기 2절](api-import.md#2-공통-모양) `platformName`과 같다. `null`이고 메모도 없으면 `originalUrl`을 보여 준다 (INSIGHT-01) |
-| `originalUrl` | 저장한 원문 주소. 항상 있다. 메모도 플랫폼 이름도 없는 C 유형 카드가 보여 준다 (INSIGHT-01). S-3과 달리 유튜브 시작 시점(`t=N`)을 붙이지 않는다 (개발 서버 반영 전, 서버 #367) |
+| `originalUrl` | 저장한 원문 주소. 항상 있다. 메모도 플랫폼 이름도 없는 C 유형 카드가 보여 준다 (INSIGHT-01). S-3과 달리 유튜브 시작 시점(`t=N`)을 붙이지 않는다 |
 | `savedAt` | 저장한 시각 |
 | `memo` | 없으면 `null`. C 유형 카드가 보여 준다 |
 | `confirmed` | 거짓이면 "미확인" 표시 (INSIGHT-04) |
