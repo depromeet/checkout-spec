@@ -448,7 +448,7 @@
 | I-6 | `POST /api/v1/import/links/check` | 파일에서 찾은 링크 중 이미 담은 것 확인 | 새 API |
 | I-7 | `POST /api/v1/import/batches` | 고른 링크 · 이미지를 한 번에 담기 | 새 API |
 | I-8 | `GET /api/v1/import/batches/current` | 한 번에 담기 진행 상황 | 새 API |
-| I-9 | `POST /api/v1/import/batches/{batchId}/confirm` | 완료 배너의 [확인] | 새 API |
+| I-9 | `POST /api/v1/import/batches/{batchId}/confirm` | 완료 배너의 [결과 보기] | 새 API |
 | I-10 | `POST /api/v1/import/images` | 이미지 파일 한 장 올리기 | 새 API |
 | I-11 | `POST /api/v1/items/images` | 이미지 한 장을 메모와 함께 담기 | 새 API |
 
@@ -597,11 +597,12 @@ I-7 ~ I-11은 배포 2단계부터 연다. 이미지에 쓰는 것은 그 뒤 �
 | `status` | `PROCESSING` 정리 중, `DONE` 모두 끝남. 자동으로 한 번 더 정리하는 것은 기다리지 않는다. 한 번 `DONE`이면 바뀌지 않는다. 그 뒤 사용자가 다시 정리해도 같다 |
 | `totalCount` | 담은 개수. 이미 담은 것과 겹치는 것은 뺀 수다 |
 | `finishedCount` | 정리가 끝난 개수. 실패, 자동으로 한 번 더 정리하는 것, 정리 중에 지운 것도 넣는다. 줄어들지 않는다. 끝난 비율은 `finishedCount / totalCount`다 |
-| `failedCount` | 지금 정리 실패인 개수. 자동으로 한 번 더 정리하는 것은 넣지 않아, 그것이 또 실패하면 `DONE` 뒤에도 늘 수 있다. 화면의 "N개 실패"에 이 값을 쓸지는 `결정 대기`다 |
+| `failedCount` | 지금 정리 실패인 개수. 자동으로 한 번 더 정리하는 것은 넣지 않아, 그것이 또 실패하면 `DONE` 뒤에도 늘 수 있다. 완료 배너의 "N개 실패"는 저장하지 못한 개수라 뜻이 다르다. 배너에 쓰지 않는다 |
 | `attentionCount` | 이번에 담은 것 중 지금 확인이 필요한 저장물 수 ([컬렉션 S-13](api-collection.md#s-13-확인이-필요한-저장물)) |
 | `createdAt` | 담은 시각 |
 
 - 전부 담거나 하나도 담지 않는다. 저장하다 오류가 나면 하나도 담기지 않고 한도도 줄지 않는다
+  - 이때는 `batch`가 만들어지지 않아 I-8로 알 수 없다. "링크 담기 실패"는 웹이 I-7의 실패를 보고 보여 준다
 - 응답을 받은 뒤에는 앱을 꺼도 정리가 이어진다
 - 같은 `requestId`로 다시 보내면 새로 담지 않고 200으로 그때 만든 `batch`를 준다. `batch`와 `limit`은 지금 값이고 `duplicateCount`는 처음 요청 때의 값이다. 본문이 달라도 처음 요청만 따른다
 - 이미 담은 것과 요청 안에서 겹치는 것은 빼고 담는다. `duplicateCount`가 뺀 수다. 모두 겹치면 만들지 않고 `batch`가 `null`인 200이다. 이 요청은 기억하지 않는다
@@ -638,6 +639,7 @@ I-7 ~ I-11은 배포 2단계부터 연다. 이미지에 쓰는 것은 그 뒤 �
 
 `POST /api/v1/import/batches/{batchId}/confirm`
 
+- 완료 배너의 [결과 보기]를 누르면 부른다
 - 응답 204. 그 뒤 I-8이 주지 않아 배너가 없어진다. 이미 확인했어도 204다
 - 아직 `PROCESSING`이면 409 `ITEM_BATCH_IN_PROGRESS`, 없거나 다른 회원의 것이면 404 `ITEM_BATCH_NOT_FOUND`
 
@@ -719,5 +721,4 @@ I-7 ~ I-11은 배포 2단계부터 연다. 이미지에 쓰는 것은 그 뒤 �
 | 원본의 SHA-256(`originalHash`)으로 같은 이미지를 확인할지 | 서버 · 웹 | I-10 요청 필드 |
 | 담지 않은 이미지 파일을 지우는 때 | 서버 | I-10 |
 | 2,048자를 넘지 않지만 링크로 볼 수 없어 뺀 것도 알릴지 | 디자인 | I-6 `INVALID` |
-| "N개 실패"의 뜻 | 디자인 · 웹 · 서버 | I-7 `failedCount` |
 | 메모 자동 분류의 5분에서 기다린 시간을 뺄지 | 서버 · 디자인 | 자동 분류 오류가 되는 때 |
