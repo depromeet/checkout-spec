@@ -623,7 +623,8 @@ I-7 ~ I-11은 배포 2단계부터 연다. 이미지에 쓰는 것은 그 뒤 �
 {
   "requestId": "5f0c6a0e-6a53-4f43-9d5c-0b6a1f6f7c11",
   "type": "LINK",
-  "links": [{ "url": "https://youtu.be/abc123" }, { "url": "https://blog.naver.com/abc/223456" }]
+  "links": [{ "url": "https://youtu.be/abc123" }, { "url": "https://blog.naver.com/abc/223456" }],
+  "source": "KAKAO_TALK"
 }
 ```
 
@@ -633,6 +634,7 @@ I-7 ~ I-11은 배포 2단계부터 연다. 이미지에 쓰는 것은 그 뒤 �
 | `type` | 예 | `LINK`, `IMAGE` |
 | `links` | `LINK`일 때 | 담을 링크. 나중에 링크마다 값을 더할 수 있게 객체로 받는다. 지금은 `url`만 있다. 화면에 보일 순서대로 보낸다. 최대 개수는 일주일 링크 한도와 같다 |
 | `imageIds` | `IMAGE`일 때 | I-10에서 받은 `imageId`. 화면에 보일 순서대로 보낸다. 최대 개수는 `결정 대기` |
+| `source` | 아니오 | 링크를 가져온 곳. `KAKAO_TALK`, `NOTION`, `BOOKMARK`. 값은 제안이다. 지표에만 쓴다. 없거나 모르는 값이면 담기는 그대로 하고 기록만 비운다. `type`이 `IMAGE`일 때는 쓰지 않는다. 보내도 무시한다 |
 
 응답 201
 
@@ -684,7 +686,7 @@ I-7 ~ I-11은 배포 2단계부터 연다. 이미지에 쓰는 것은 그 뒤 �
 
 | HTTP | code | 언제 |
 |---|---|---|
-| 400 | `INVALID_INPUT` | 필드가 빠짐, 개수가 0이거나 최대를 넘음, `type`과 맞지 않는 필드 |
+| 400 | `INVALID_INPUT` | 필드가 빠짐, 개수가 0이거나 최대를 넘음, `type`과 맞지 않는 필드(`source`는 예외로 무시한다) |
 | 400 | `ITEM_INVALID_URL` · `ITEM_URL_TOO_LONG` | 담을 수 없는 링크가 섞임. I-6의 `INVALID`를 빼고 보낸다 |
 | 400 | `ITEM_IMAGE_NOT_FOUND` | 없거나, 다른 회원이 올렸거나, 기한이 지났거나, 담은 뒤 지운 `imageId` |
 | 403 | `AUTH_TERMS_AGREEMENT_REQUIRED` | 동의 철회 |
