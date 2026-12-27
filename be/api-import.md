@@ -30,7 +30,7 @@
 | # | 메서드 · 경로 | 하는 일 | 쓰는 화면 |
 |---|---|---|---|
 | I-1 | `POST /api/v1/items` | 링크 저장 | 가져오기 탭 담기 영역, 채팅 [첫 링크 담기] 시트 |
-| I-2 | `GET /api/v1/import/items?filter=` | 정리 상태 목록 (전체 · 미분류) | 가져오기 탭 |
+| I-2 | `GET /api/v1/import/items?filter=` | 정리 상태 목록 (전체 · 미분류) | 가져오기 탭, 컬렉션 현황 · 전체 목록 · 미확인 목록 |
 | I-3 | `POST /api/v1/items/{itemId}/retry` | 다시 정리하기 | 정리 상태 목록 카드, 정리 실패 상세 |
 | I-4 | `GET /api/v1/import/limits` | 오늘 남은 한도 | 담기 영역 "남은 횟수 N/20", 한도 때문에 끄는 입력 · 버튼 |
 | I-5 | `GET /api/v1/import/items/status?ids=` | 정리 상태 확인 (여러 개) | 가져오기 탭, 컬렉션 현황 · 전체 목록 · 미확인 목록 |
