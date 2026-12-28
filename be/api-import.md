@@ -540,7 +540,7 @@ I-7 ~ I-11은 배포 2단계부터 연다. 이미지에 쓰는 것은 그 뒤 �
   - 5분을 넘긴 것과 1시간 안에 시작하지 못한 것도 일시적 오류다. 다시 정리할 때 1시간과 5분은 새로 센다
   - `DAILY_LIMIT`로 실패한 것은 자동으로 다시 정리하지 않는다
 - **정리 한도**(`DAILY_LIMIT`): 정리와 채팅에 쓴 토큰을 따로 센다. 2절의 "함께 센다"를 바꾼다. 상한은 일주일 링크 500개를 하루에 모두 담아도 정리할 수 있게 올린다
-- **이미 저장한 링크의 [보러가기]**: `inCollection`이 아니라 `chip`과 `reclassifying`으로 정한다. `chip`이 `PENDING`이거나, `PROCESSING`이고 `reclassifying`이 거짓이면 정리 중이라 컬렉션 전체 목록으로 간다. 그 밖에는 상세로 간다
+- **이미 저장한 링크의 [보러가기]**: `inCollection`이 아니라 `chip`과 `reclassifying`으로 정한다. `chip`이 `PENDING`이거나, `PROCESSING`이고 `reclassifying`이 거짓이면 정리 중이라 컬렉션 전체 목록으로 간다. 그 밖에는 상세로 간다. 상세로 갈 때 조회 기록([컬렉션 S-11](api-collection.md#s-11-조회-기록))의 들어온 곳은 `DUPLICATE`다. 지금은 `IMPORT_DETAIL`이다
 - **정리 상태 카드**(I-1 · I-2 · I-3 · I-5): `itemType`(`LINK`, `IMAGE`)을 더한다. 이미지의 `title`과 `originalUrl`은 [컬렉션 7절](api-collection.md#7-다음-변경-개발-서버-반영-전)을 따른다
 
 ### 요청 본문 크기
