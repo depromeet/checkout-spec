@@ -8,12 +8,12 @@
 
 ## 문서 목록
 
-| 문서 | 도메인 | API |
-|---|---|---|
-| [api-auth.md](api-auth.md) | 인증 · 계정 | A-1 ~ A-11 |
-| [api-import.md](api-import.md) | 가져오기 | I-1 ~ I-5 |
-| [api-collection.md](api-collection.md) | 컬렉션 · 저장물 상세 | S-1 ~ S-11 |
-| [api-chat.md](api-chat.md) | 채팅 | C-1 ~ C-5 |
+| 문서 | 도메인 |
+|---|---|
+| [api-auth.md](api-auth.md) | 인증 · 계정 |
+| [api-import.md](api-import.md) | 가져오기 |
+| [api-collection.md](api-collection.md) | 컬렉션 · 저장물 상세 |
+| [api-chat.md](api-chat.md) | 채팅 |
 
 ## 개발용 API
 
@@ -38,20 +38,3 @@ D-1. 하루 한도 초기화
 | `savedItems` | 저장물 |
 | `processingJobs` | 정리 작업 |
 | `chatMessages` | 채팅 메시지 |
-
-## 문서 구성
-
-네 문서가 같은 순서를 쓴다. 문서마다 없는 절은 건너뛴다.
-
-| 절 | 내용 |
-|---|---|
-| 공통 규칙 | 경로, 인증, 응답 · 에러 모양. [인증 · 계정](api-auth.md#공통-규칙)이 원본이다 |
-| API 목록 | 경로와 하는 일 |
-| 공통 모양 | 여러 API가 같이 쓰는 응답 조각 |
-| 상세 | API마다 요청 · 응답 · 에러 |
-| 같이 쓰는 다른 API | 다른 문서의 API를 부르는 곳 |
-| 정할 것 | 이 API에 걸린 열린 질문. 원본은 PRD 6절이다. 정한 것은 접어 둔다 |
-| 웹이 따르는 흐름 | 화면이 API를 부르는 순서 |
-
-- 화면 문구는 적지 않는다. PRD 화면 상태를 따른다
-- 형식 규칙은 [AGENTS.md](../AGENTS.md) "be/ 폴더"를 따른다
