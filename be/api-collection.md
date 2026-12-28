@@ -582,8 +582,8 @@
 
 | # | 메서드 · 경로 | 하는 일 | 구분 |
 |---|---|---|---|
-| S-1 · S-2 | `GET /api/v1/items/summary` · `GET /api/v1/items` | 정리 중 · 정리 실패도 함께 보기, 카테고리별 개수 · 썸네일 · 목록, 인사이트 한 줄, 정리 중인 개수, 링크 · 이미지와 미확인으로 거르기 | 파라미터 · 필드 추가 |
-| S-3 | `GET /api/v1/items/{itemId}` | 이미지 구분, 요약, 읽지 못한 이미지, 분류 값 | 필드 추가 · 동작 변경 |
+| S-1 · S-2 | `GET /api/v1/items/summary` · `GET /api/v1/items` | 정리 중 · 정리 실패도 함께 보기, 카테고리별 개수 · 썸네일 · 목록, 정리 중인 개수, 링크 · 이미지와 미확인으로 거르기 | 파라미터 · 필드 추가 |
+| S-3 | `GET /api/v1/items/{itemId}` | 이미지 구분, 요약, 내용을 읽지 못했는지, 분류 값 | 필드 추가 · 동작 변경 |
 | S-6 | `POST /api/v1/items/{itemId}/memo` | 자동 분류를 시작했는지 알려 줌 | 필드 추가 |
 | S-7 | `POST /api/v1/items/{itemId}/category` | 기타를 직접 고른 것을 기억함 | 동작 변경 |
 | S-10 | `DELETE /api/v1/items/{itemId}` | 이미지 파일도 바로 지움 | 동작 추가 |
@@ -591,6 +591,7 @@
 | S-12 | `GET /api/v1/items/status?ids=` | 컬렉션 카드의 정리 상태 확인 | 새 API |
 | S-13 | `GET /api/v1/items/attention` | 확인이 필요한 정보 목록 | 새 API |
 | S-14 | `POST /api/v1/items/retry-all` | 모두 다시 정리 | 새 API |
+| S-15 | `GET /api/v1/items/insight` | 인사이트 한 줄 | 새 API |
 
 ### 저장물 카드에 더하는 필드
 
@@ -598,7 +599,7 @@ S-1 · S-2 · S-12 · S-13과 [가져오기 I-11](api-import.md#i-11-이미지-�
 
 | 필드 | 설명 |
 |---|---|
-| `itemType` | `LINK`, `IMAGE` |
+| `itemType` | `LINK`, `IMAGE`. 나중에 늘어날 수 있다. 새 웹은 모르는 값이 와도 목록을 계속 보여 주고, 그 카드는 링크와 같은 기본 카드로 보여 준다 ([하위호환 규칙](api-import.md#하위호환-규칙)) |
 | `category` | S-3 `category`와 같은 모양. 정리에 실패하면 서버가 기타(`ETC`)로 저장한다. [배포 2단계보다 먼저](api-import.md#배포-순서) 바꾼다. 배포 2단계부터는 미분류도 기타라 `null`은 정리 중일 때만 준다. 정리 중인지는 `category`가 `null`인지가 아니라 `processStatus`로 본다. 2단계 전에는 정리가 끝난 미분류도 `null`이다. 목록 카드에 "정리 실패"는 따로 보여 주지 않는다 |
 | `processStatus` | S-3 `processStatus`와 같은 값. 화면은 `PENDING`과 `PROCESSING`을 모두 "정리 중"으로 보여 준다. 동의를 철회한 동안(A-5 `aiTransferAgreed`가 거짓)에는 정리가 멈춘 것이라 "정리 멈춤"으로 보여 준다 (PRD COMMON-03) |
 | `classifying` | 참이면 메모로 분류하는 중이다 |
@@ -615,7 +616,7 @@ S-1 · S-2 · S-12 · S-13과 [가져오기 I-11](api-import.md#i-11-이미지-�
 | `thumbnailUrl` · `originalUrl` | 담은 이미지를 여는 주소. `https` 절대 주소이고 로그인 정보 없이 열린다. 지금 웹에서 원문 보기를 눌러도 이미지가 열린다 |
 
 - 화면은 이미지의 `originalUrl`을 글자로 보여 주지 않는다
-- 이미지 주소는 기한이 있다(1시간 넘게, 최대 2시간). 이미지를 불러오지 못하면 목록이나 상세를 다시 부른다
+- 이미지 주소는 기한이 있다(1시간 넘게, 최대 2시간). S-1 `categories`와 S-15의 썸네일도 이미지 저장물의 것이면 같다. 이미지를 불러오지 못하면 그 주소를 준 API를 다시 부른다
 
 ### S-1 · S-2. 현황 카드 · 목록
 
@@ -628,57 +629,38 @@ S-1 · S-2 · S-12 · S-13과 [가져오기 I-11](api-import.md#i-11-이미지-�
 
 - 커서는 받을 때와 같은 `includeUnfinished` 값으로만 쓴다. 다르면 400 `INVALID_INPUT`. 배포 전에 받은 커서처럼 값이 없는 커서는 `false`로 본다. `true`가 아닌 요청의 커서는 지금 모양 그대로 준다
 - S-1 응답에 `attentionCount`를 더한다. 확인이 필요한 정보 수다. 0이면 배너를 두지 않는다
+- S-1에 더하는 `attentionCount` · `categories` · `inProgressCount`도 S-1의 다른 값과 같은 시점에 읽는다. 정리 중인 개수는 0인데 카테고리 개수는 정리 전 값인 응답이 나오지 않게 하기 위해서다
 - 새 대시보드는 S-1의 `recent`와 `unconfirmed`를 쓰지 않는다. 지금 웹이 쓰고 있어 지우지 않는다
 
 #### 카테고리별 개수 · 목록
 
 컬렉션은 카테고리별로 묶어 전체 기간의 개수를 보여 주고, 누르면 그 카테고리의 목록으로 간다 (PRD PROCESS-02).
 
-- **개수**: S-1 응답에 `categories`를 더한다. 0개인 카테고리도 넣어 8개를 모두 주고, 순서는 S-8과 같다. 많이 담은 순서와 1위는 화면이 개수로 정한다
+- **개수**: S-1 응답에 `categories`를 더한다. S-8의 카테고리를 0개인 것도 넣어 모두 주고, 순서는 S-8과 같다. 지금은 8개다. 많이 담은 순서와 1위는 화면이 개수로 정한다
 
 ```json
 { "categories": [ { "code": "PLACE", "name": "맛집·장소", "count": 32, "thumbnailUrl": "https://..." } ] }
 ```
 
 - **썸네일**: `thumbnailUrl`은 그 카테고리에서 썸네일이 있는 저장물 중 가장 최근에 저장한 1개의 썸네일이다. 하나도 없으면 `null`이다 (PRD INSIGHT-03)
+- **늘어날 수 있는 카테고리**: `code`는 늘어날 수 있는 문자열이다. 새 웹은 정해진 목록으로 검사하지 않고, 모르는 값이 와도 화면을 계속 보여 준다 ([하위호환 규칙](api-import.md#하위호환-규칙))
+  - 이름은 늘 응답의 `name`을 쓴다. 대체 이미지가 정해지지 않은 카테고리는 기본 이미지를 보여 준다
+  - 카드 · S-3 · S-15의 `category`도 같다
 - **목록**: S-2에 선택 파라미터 `category`(S-8의 `code`)를 더한다. `filter`와 함께 쓴다. 예: `?filter=UNCONFIRMED&category=PLACE`
   - 없으면 지금과 같다. `count`는 두 조건을 모두 만족하는 개수다
-  - 커서는 받을 때와 같은 `category` 값으로만 쓴다. 다르거나 모르는 `category`면 400 `INVALID_INPUT`
+  - 커서는 받을 때와 같은 `category` 값으로만 쓴다. 다르거나 모르는 `category`면 400 `INVALID_INPUT`. 배포 전에 받은 커서는 [아래](#링크--이미지와-미확인으로-거르기)를 따른다
 - 개수는 지금까지 담은 전체를 센다. `includeUnfinished`도 같은 기준으로 따른다
 - 정리 실패는 기타(`ETC`)로 저장되므로 기타의 개수와 목록에 들어간다. 다시 정리에 성공하면 AI가 고른 카테고리로 바뀐다
   - 직접 골랐거나 메모로 분류된 카테고리는 다시 정리에 성공해도 그대로다
 - 정리 중인 저장물과 배포 2단계 전의 미분류는 어느 카테고리에도 세지 않는다. 그래서 카테고리 개수의 합이 `total.count`보다 작을 수 있다
-
-#### 인사이트 한 줄
-
-S-1 응답에 `insight`를 더한다. 최근 30일 동안 가장 많이 담은 카테고리다 (PRD INSIGHT-07).
-
-```json
-{
-  "insight": {
-    "category": { "code": "PLACE", "name": "맛집·장소" },
-    "count": 5,
-    "thumbnailUrls": ["https://...", "https://..."]
-  }
-}
-```
-
-| 필드 | 설명 |
-|---|---|
-| `insight` | 최근 30일 동안 3개 이상 담은 카테고리가 없으면 `null` |
-| `category` | 기타(`ETC`)는 뺀다. 개수가 같으면 S-8 순서에서 앞의 것이다 |
-| `count` | 그 카테고리에 최근 30일 동안 담은 개수 |
-| `thumbnailUrls` | `count`에 센 저장물 중 썸네일이 있는 것을 최근 저장순으로 최대 3개. 없으면 `[]` |
-
-- 최근 30일은 S-1을 부른 때부터 30일 전까지다. 저장한 시각으로 본다
-- `includeUnfinished`와 상관없이 값이 같다. 정리 중인 저장물은 카테고리가 없어 세지 않는다
 
 #### 정리 중인 개수
 
 S-1 응답에 `inProgressCount`를 더한다. `includeUnfinished`와 상관없이 항상 준다.
 
 - 카드의 `processStatus`가 `PENDING` · `PROCESSING`이거나 `classifying` · `retrying`이 참인 저장물의 수다. 여러 개에 해당해도 한 번만 센다
-- 대시보드에는 저장물 카드가 없어 S-12를 부를 수 없다. 대신 이 값이 1 이상일 때만 5초마다 S-1을 다시 부른다
+  - 한 번에 담은 것이 실패해 자동으로 한 번 더 정리하기를 30분 동안 기다리는 것은 세지 않는다. 카드의 `processStatus`는 그동안도 `PENDING`이다. 다시 정리를 시작하면 센다
+- 대시보드와 카테고리 목록에서 쓴다. 대시보드에는 저장물 카드가 없고, 카테고리 목록에는 카테고리가 없는 정리 중 카드가 없어 S-12로 알 수 없다. 이 값이 1 이상일 때만 5초마다 S-1을 다시 부른다
 - 동의를 철회한 동안(A-5 `aiTransferAgreed`가 거짓)에는 정리가 멈춰 값이 줄지 않는다. 다시 부르지 않는다
 
 #### 링크 · 이미지와 미확인으로 거르기
@@ -688,27 +670,37 @@ S-2에 선택 파라미터를 더한다. `filter` · `category`와 함께 쓴다
 | 파라미터 | 설명 |
 |---|---|
 | `itemType` | `LINK` 링크만, `IMAGE` 이미지만. 없으면 둘 다 |
-| `unconfirmedOnly` | `true`면 미확인만. 없거나 `false`면 거르지 않는다. 북마크 목록의 미확인은 `?filter=BOOKMARKED&unconfirmedOnly=true` |
+| `confirmed` | `false`면 미확인만, `true`면 확인한 것만. 없으면 거르지 않는다. 카드의 `confirmed`와 같은 값이다. 북마크 목록의 미확인은 `?filter=BOOKMARKED&confirmed=false` |
 
 - 없으면 지금과 같다. `filter=UNCONFIRMED`도 그대로 쓸 수 있다
+  - `filter=UNCONFIRMED`와 함께 보내면 두 조건을 모두 만족하는 것만 준다. `confirmed=false`면 `filter=UNCONFIRMED`만 보낸 것과 같고, `confirmed=true`면 빈 목록이다
 - 커서는 받을 때와 같은 값으로만 쓴다. 다르거나 모르는 값이면 400 `INVALID_INPUT`
+  - 배포 전에 받은 커서처럼 조건이 없는 커서는 `category` · `itemType` · `confirmed`를 보내지 않은 것으로 본다
+  - 세 조건을 모두 보내지 않은 요청의 커서는 지금 모양 그대로 준다. 배포하는 순간 스크롤하던 사용자도 이어서 불러온다
 
-S-2 응답에 개수를 더한다. `count`는 지금처럼 고른 조건을 모두 만족하는 개수다.
+S-2 응답에 `counts`를 더한다. `count`는 지금처럼 고른 조건을 모두 만족하는 개수다.
+
+```json
+{ "count": 12, "counts": { "link": 36, "image": 12, "unconfirmed": 5 } }
+```
 
 | 필드 | 세는 범위 |
 |---|---|
-| `linkCount` · `imageCount` | `filter`와 `category`를 만족하는 링크 · 이미지. `itemType`과 `unconfirmedOnly`는 보지 않는다 |
-| `unconfirmedCount` | `filter` · `category` · `itemType`을 만족하는 미확인. `unconfirmedOnly`는 보지 않는다 |
+| `link` · `image` | `filter`와 `category`를 만족하는 링크 · 이미지. `itemType`과 `confirmed`는 보지 않는다 |
+| `unconfirmed` | `filter` · `category` · `itemType`을 만족하는 미확인. `confirmed`는 보지 않는다 |
 
-- `count`처럼 첫 페이지에만 주고 이어 받는 페이지는 `null`이다
+- `count`처럼 첫 페이지에만 주고, 이어 받는 페이지는 `counts`가 `null`이다
 - `includeUnfinished`도 같은 기준으로 따른다
 
 ### S-3. 저장물 상세
 
 - `summary`를 더한다. AI가 만든 요약이고, 없으면 `null`이다 (PRD INSIGHT-05)
-- `imageUnreadable`을 더한다. 참이면 내용을 읽지 못한 이미지다. 링크는 늘 거짓이다 (PRD 4-1 화면 상태)
+- `contentUnreadable`을 더한다. 참이면 내용을 읽지 못한 저장물이다. 링크인지 이미지인지는 `itemType`으로 구분한다 (PRD 4-1 화면 상태)
+  - 링크는 `linkOnly`와 같은 값이다. 새 상세는 이 값만 본다. `linkOnly`는 지금 웹이 쓰고 있어 그대로 둔다
+  - 이미지는 글자가 없는 것(풍경 사진 등)도 참이다. 이미지 정리를 켤 때부터 참이 나온다
+  - 정리 중이거나 정리에 실패한 저장물은 거짓이다. 정리 중 · 정리 실패 화면을 따른다
   - 메모가 있어도 참이다. 안내를 메모가 없을 때만 보여 주는 것은 화면이 한다
-  - 이미지 정리를 켤 때부터 참이 나온다. `MEMO` 묶음(S-13)도 이 값을 기준으로 한다
+  - `MEMO` 묶음(S-13)도 이 값을 기준으로 한다
 - `itemType`을 더한다. `IMAGE`면 [원문 보기] 대신 [크게 보기]를 두고 `originalUrl`의 이미지를 보여 준다
 - `category`는 `processStatus`가 `FAILED`면 `null`이 아니다. 정리 실패를 기타로 저장하기 때문이다. 배포 2단계부터는 미분류도 기타라 `DONE`일 때도 `null`이 아니다
   - 실패해서 기타가 된 것인지 알려 주는 값은 두지 않는다. 새 상세는 카테고리와 상관없이 `FAILED`면 같은 안내를 보여 준다
@@ -830,12 +822,43 @@ S-2 응답에 개수를 더한다. `count`는 지금처럼 고른 조건을 모�
 - 두 번 눌러도 이미 다시 정리하는 중인 것은 넣지 않는다. 다시 정리할 것이 없으면 `acceptedCount`가 0이고 횟수를 세지 않는다
 - 동의 철회는 403 `AUTH_TERMS_AGREEMENT_REQUIRED`, 오늘 5번을 이미 썼으면 429 `ITEM_RETRY_LIMIT_EXCEEDED`
 
+### S-15. 인사이트 한 줄
+
+`GET /api/v1/items/insight`
+
+최근 30일 동안 가장 많이 담은 카테고리를 준다 (PRD INSIGHT-07). 5초마다 다시 부르는 S-1에 넣지 않고 따로 둔다.
+
+응답 200
+
+```json
+{
+  "data": {
+    "insight": {
+      "category": { "code": "PLACE", "name": "맛집·장소" },
+      "count": 5,
+      "thumbnailUrls": ["https://...", "https://..."]
+    }
+  }
+}
+```
+
+| 필드 | 설명 |
+|---|---|
+| `insight` | 최근 30일 동안 3개 이상 담은 카테고리가 없으면 `null`. 이때도 404가 아니라 200이다 |
+| `category` | 기타(`ETC`)는 뺀다. 개수가 같으면 S-8 순서에서 앞의 것이다 |
+| `count` | 그 카테고리에 최근 30일 동안 담은 개수 |
+| `thumbnailUrls` | `count`에 센 저장물 중 썸네일이 있는 것을 최근 저장순으로 최대 3개. 없으면 `[]` |
+
+- 최근 30일은 이 API를 부른 때부터 30일 전까지다. 저장한 시각으로 본다
+- 정리 중인 저장물은 카테고리가 없어 세지 않는다
+- 대시보드에 들어올 때 부른다. 5초마다 부르지 않고, 정리가 끝나 S-1의 개수가 바뀌면 다시 부른다
+- 동의를 철회해도 부를 수 있다
+
 ### 결정 대기
 
 아래는 모두 기획에서 정할 것이라 컬렉션 PRD(#90)에서 논의한다. 정해지면 여기에 옮긴다.
 
 | 정할 것 | 누구 | 영향 |
 |---|---|---|
-| 글자가 없는 이미지도 내용을 읽지 못한 이미지로 볼지 | 디자인 · 서버 | S-3 `imageUnreadable`, S-13 `MEMO` |
 | 메모 자동 분류의 "저장물마다 한 번"과 하루 횟수: 분류 중에 메모를 다시 고침, 시간 초과 · 동의 철회로 끝난 분류, 다시 정리하는 중에 쓴 메모, 배포 전에 쓴 메모, 담을 때 함께 쓴 메모 | 디자인 · 서버 | S-6 |
 | 메모로 분류했는데 기타가 된 저장물도 다시 정리에 성공하면 새 카테고리로 바꿀지. 서버는 바꾸자고 제안했고, 디자인은 메모로 분류된 카테고리는 그대로 두자고 답했다 | 디자인 | 정리 실패의 기타 |
