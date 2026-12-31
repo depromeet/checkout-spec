@@ -7,7 +7,7 @@
   - 본문의 다음 동작은 운영 서버에 아직 나가지 않았다. 배포 순서는 [가져오기 7절](api-import.md#배포-순서)에 있다
     - 링크 저장 한도 일주일 500개(운영은 하루 20개), I-4의 `saveByType`
     - 인스타그램 게시물 · 릴스 정리
-    - 정리 실패 · 분류 못 함을 기타로 저장
+    - 정리 실패 · 분류 못 함을 기타로 저장. 다시 정리에 성공하면 AI가 고른 기타를 새 카테고리로 바꿈(운영은 그대로 둠)
     - 컬렉션의 S-12 · S-13 · S-15
     - S-1 · S-2 · S-3과 저장물 카드에 더한 값: S-1 `categories` · `inProgressCount` · `attentionCount`, S-2 `counts`와 거르기, `includeUnfinished`, S-3 `summary` · `contentUnreadable`, 카드의 `category` · `processStatus` · `classifying` · `retrying`
     - S-11 `entryPath`의 `CATEGORY` · `BOOKMARK` · `ATTENTION` · `DUPLICATE`. 운영에 보내면 204이고 기록만 남지 않는다
